@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TextInputRef } from '@expo/ui';
@@ -50,10 +50,7 @@ export default function LoginScreen() {
 
     try {
       await signIn({ email: values.email.trim(), password: values.password });
-      setFeedback({
-        type: 'success',
-        message: 'Sign-in request accepted. Session management still needs to be connected.',
-      });
+      router.replace('/(tabs)/explore');
     } catch (error) {
       setFeedback({ type: 'error', message: getAuthErrorMessage(error, 'sign in') });
     } finally {

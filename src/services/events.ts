@@ -1,0 +1,90 @@
+import { apiRequest } from '@/hooks/services/api';
+
+export type ApiArtist = {
+  id: number;
+  name: string;
+  description?: string | null;
+  photo?: string | null;
+};
+
+export type ApiTicketCategory = {
+  id: number;
+  event_id: number;
+  name: string;
+  price: string;
+  quota: number;
+};
+
+export type ApiEvent = {
+  id: number;
+  title: string;
+  description: string;
+  location: string;
+  event_date: string;
+  start_time?: string | null;
+  image?: string | null;
+  status: 'draft' | 'published' | 'cancelled' | 'completed';
+  sales_status: 'not_started' | 'open' | 'closed';
+  artists?: ApiArtist[] | null;
+  ticket_categories?: ApiTicketCategory[] | null;
+};
+
+const FALLBACK_IMAGE =
+  'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1200&q=80';
+
+const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+export function formatIdr(value: number | string): string {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric)) return 'Rp0';
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(numeric);
+}
+
+export function formatEventDate(isoDate: string): { label: string; month: string } {
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return { label: isoDate, month: 'ALL' };
+  }
+  const day = String(parsed.getUTCDate()).padStart(2, '0');
+  const month = MONTH_NAMES[parsed.getUTCMonth()] ?? 'ALL';
+  const year = parsed.getUTCFullYear();
+  return { label: `${day} ${month} ${year}`, month };
+}
+
+export function formatStartTime(isoTime?: string | null): string | null {
+  if (!isoTime) return null;
+  const parsed = new Date(isoTime);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const hh = String(parsed.getUTCHours()).padStart(2, '0');
+  const mm = String(parsed.getUTCMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function getEventImage(image?: string | null): string {
+  if (image && /^https?:\/\//i.test(image.trim())) {
+    return image.trim();
+  }
+  return FALLBACK_IMAGE;
+}
+
+export async function fetchEvents(search?: string): Promise<ApiEvent[]> {
+  const query = search?.trim() ? `?q=${encodeURIComponent(search.trim())}&per_page=50` : '?per_page=50';
+  const envelope = await apiRequest<ApiEvent[]>(`/events${query}`, { auth: false });
+  return Array.isArray(envelope.data) ? envelope.data : [];
+}
+
+export async function fetchEventDetail(eventId: string | number): Promise<ApiEvent> {
+  const envelope = await apiRequest<ApiEvent>(`/events/${eventId}`, { auth: false });
+  return envelope.data;
+}
+
+export async function fetchEventCategories(eventId: string | number): Promise<ApiTicketCategory[]> {
+  const envelope = await apiRequest<ApiTicketCategory[]>(`/events/${eventId}/ticket-categories?per_page=50`, {
+    auth: false,
+  });
+  return Array.isArray(envelope.data) ? envelope.data : [];
+}

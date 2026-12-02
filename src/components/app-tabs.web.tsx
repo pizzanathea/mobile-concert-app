@@ -5,7 +5,7 @@ import {
   Tabs,
   type TabTriggerSlotProps,
 } from 'expo-router/ui';
-import { Compass, House, type LucideIcon } from 'lucide-react-native';
+import { Compass, House, Ticket, User, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,11 +26,17 @@ export default function AppTabs() {
         </View>
       </View>
       <TabList style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-        <TabTrigger name="home" href="/" asChild>
+        <TabTrigger name="home" href="/(tabs)" asChild>
           <TabButton icon={House}>Home</TabButton>
         </TabTrigger>
         <TabTrigger name="explore" href="/explore" asChild>
           <TabButton icon={Compass}>Explore</TabButton>
+        </TabTrigger>
+        <TabTrigger name="tickets" href="/tickets" asChild>
+          <TabButton icon={Ticket}>Tickets</TabButton>
+        </TabTrigger>
+        <TabTrigger name="profile" href="/profile" asChild>
+          <TabButton icon={User}>Profile</TabButton>
         </TabTrigger>
       </TabList>
     </Tabs>

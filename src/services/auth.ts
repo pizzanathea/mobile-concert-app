@@ -1,3 +1,12 @@
+import {
+  ApiConfigError,
+  ApiError,
+  ApiNetworkError,
+  apiRequest,
+  getAuthToken,
+  setAuthToken,
+} from '@/hooks/services/api';
+
 export type LoginPayload = {
   email: string;
   password: string;
@@ -13,12 +22,26 @@ export type PasswordResetPayload = {
   email: string;
 };
 
-type AuthPayload = LoginPayload | RegisterPayload | PasswordResetPayload;
+export type AuthUser = {
+  id: number;
+  name: string;
+  email: string;
+  role: 'customer' | 'admin';
+};
 
-const apiBaseUrl = process.env.EXPO_PUBLIC_API_URL;
-const loginPath = process.env.EXPO_PUBLIC_AUTH_LOGIN_PATH;
-const registerPath = process.env.EXPO_PUBLIC_AUTH_REGISTER_PATH;
+export type AuthSessionData = {
+  user: AuthUser;
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+};
+
+const loginPath = process.env.EXPO_PUBLIC_AUTH_LOGIN_PATH || '/auth/login';
+const registerPath = process.env.EXPO_PUBLIC_AUTH_REGISTER_PATH || '/auth/register';
+const mePath = process.env.EXPO_PUBLIC_AUTH_ME_PATH || '/auth/me';
 const passwordResetPath = process.env.EXPO_PUBLIC_AUTH_PASSWORD_RESET_PATH;
+
+let cachedUser: AuthUser | null = null;
 
 export class AuthIntegrationError extends Error {
   constructor(message: string) {
@@ -27,90 +50,84 @@ export class AuthIntegrationError extends Error {
   }
 }
 
-class AuthRequestError extends Error {
-  constructor() {
-    super('The authentication service rejected the request.');
-    this.name = 'AuthRequestError';
-  }
+export function getCachedUser(): AuthUser | null {
+  return cachedUser;
 }
 
-class AuthNetworkError extends Error {
-  constructor() {
-    super('Unable to reach the authentication service.');
-    this.name = 'AuthNetworkError';
-  }
+export function isSignedIn(): boolean {
+  return getAuthToken() !== null;
 }
 
-function requireAuthPath(path: string | undefined, variableName: string): string {
-  if (!apiBaseUrl) {
-    throw new AuthIntegrationError(
-      'Authentication is not connected yet. Configure EXPO_PUBLIC_API_URL to continue.'
-    );
-  }
-
-  if (!path) {
-    throw new AuthIntegrationError(
-      `Authentication is not connected yet. Configure ${variableName} to continue.`
-    );
-  }
-
-  return `${apiBaseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
+export function signOut(): void {
+  cachedUser = null;
+  setAuthToken(null);
 }
 
-async function postJson(path: string, payload: AuthPayload): Promise<void> {
-  let response: Response;
-
-  try {
-    response = await fetch(path, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-  } catch (error) {
-    if (error instanceof TypeError) {
-      throw new AuthNetworkError();
-    }
-
-    throw error;
-  }
-
-  if (!response.ok) {
-    throw new AuthRequestError();
-  }
+export async function signIn(payload: LoginPayload): Promise<AuthUser> {
+  const envelope = await apiRequest<AuthSessionData>(loginPath, {
+    method: 'POST',
+    auth: false,
+    body: {
+      email: payload.email,
+      password: payload.password,
+    },
+  });
+  setAuthToken(envelope.data.access_token);
+  cachedUser = envelope.data.user;
+  return envelope.data.user;
 }
 
-export async function signIn(payload: LoginPayload): Promise<void> {
-  await postJson(requireAuthPath(loginPath, 'EXPO_PUBLIC_AUTH_LOGIN_PATH'), payload);
+export async function register(payload: RegisterPayload): Promise<AuthUser> {
+  const envelope = await apiRequest<AuthSessionData>(registerPath, {
+    method: 'POST',
+    auth: false,
+    body: {
+      name: payload.fullName,
+      email: payload.email,
+      password: payload.password,
+    },
+  });
+  setAuthToken(envelope.data.access_token);
+  cachedUser = envelope.data.user;
+  return envelope.data.user;
 }
 
-export async function register(payload: RegisterPayload): Promise<void> {
-  await postJson(requireAuthPath(registerPath, 'EXPO_PUBLIC_AUTH_REGISTER_PATH'), payload);
+export async function fetchCurrentUser(): Promise<AuthUser> {
+  const envelope = await apiRequest<{ user: AuthUser }>(mePath, {
+    method: 'GET',
+    auth: true,
+  });
+  cachedUser = envelope.data.user;
+  return envelope.data.user;
 }
 
 export async function requestPasswordReset(payload: PasswordResetPayload): Promise<void> {
-  await postJson(
-    requireAuthPath(passwordResetPath, 'EXPO_PUBLIC_AUTH_PASSWORD_RESET_PATH'),
-    payload
-  );
+  if (!passwordResetPath) {
+    throw new AuthIntegrationError(
+      'Password reset is not available on the current backend API.'
+    );
+  }
+  await apiRequest<unknown>(passwordResetPath, {
+    method: 'POST',
+    auth: false,
+    body: payload,
+  });
 }
 
 export function getAuthErrorMessage(
   error: unknown,
   action: 'sign in' | 'create your account' | 'send reset instructions'
 ): string {
-  if (error instanceof AuthIntegrationError) {
+  if (error instanceof AuthIntegrationError || error instanceof ApiConfigError) {
     return error.message;
   }
 
-  if (error instanceof AuthNetworkError) {
-    return 'Unable to reach the authentication service. Check your connection and try again.';
+  if (error instanceof ApiNetworkError) {
+    return 'Unable to reach the backend server. Check EXPO_PUBLIC_API_URL and try again.';
   }
 
-  if (error instanceof AuthRequestError) {
-    return `We couldn't ${action}. Check your details and try again.`;
+  if (error instanceof ApiError) {
+    return error.message;
   }
 
   return `Something went wrong while trying to ${action}. Please try again.`;

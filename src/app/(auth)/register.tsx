@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { TextInputRef } from '@expo/ui';
@@ -84,11 +85,7 @@ export default function RegisterScreen() {
         email: values.email.trim(),
         password: values.password,
       });
-      setFeedback({
-        type: 'success',
-        message:
-          'Registration request accepted. Account and session handling still need to be connected.',
-      });
+      router.replace('/(tabs)/explore');
     } catch (error) {
       setFeedback({ type: 'error', message: getAuthErrorMessage(error, 'create your account') });
     } finally {

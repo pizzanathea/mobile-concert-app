@@ -17,8 +17,10 @@ import {
   Ticket,
   X,
 } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Platform,
   Pressable,
@@ -29,6 +31,15 @@ import {
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { ApiError, ApiNetworkError } from '@/hooks/services/api';
+import {
+  fetchEvents,
+  formatEventDate,
+  formatIdr,
+  getEventImage,
+  type ApiEvent,
+} from '@/services/events';
 
 type Concert = {
   id: string;
@@ -44,72 +55,31 @@ type Concert = {
   description: string;
 };
 
-const concerts: Concert[] = [
-  {
-    id: 'midnight-frequency',
-    title: 'MIDNIGHT\nFREQUENCY',
-    genre: 'Electronic',
-    date: '18 JUL 2026',
-    month: 'JUL',
-    venue: 'Jakarta International Stadium',
-    city: 'Jakarta',
-    price: 450000,
-    image: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1400&q=85',
-    tag: 'Z FEST PICK',
-    description:
-      'A night built for big sound, open skies, and the kind of energy that stays with you long after the final track.',
-  },
-  {
-    id: 'afterglow',
-    title: 'AFTERGLOW',
-    genre: 'Electronic',
-    date: '08 AUG 2026',
-    month: 'AUG',
-    venue: 'Beach City International Stadium',
-    city: 'Jakarta',
-    price: 375000,
-    image: 'https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=1000&q=85',
-    tag: 'OPEN AIR',
-    description:
-      'Golden-hour sets roll into a late-night dance floor at this open-air celebration by the coast.',
-  },
-  {
-    id: 'sound-of-the-city',
-    title: 'SOUND OF\nTHE CITY',
-    genre: 'Indie',
-    date: '22 AUG 2026',
-    month: 'AUG',
-    venue: 'Senayan Park',
-    city: 'Jakarta',
-    price: 325000,
-    image: 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=1000&q=85',
-    description:
-      'A showcase of independent voices, rising artists, and the sounds shaping the next wave.',
-  },
-  {
-    id: 'rituals-live',
-    title: 'RITUALS: LIVE',
-    genre: 'Pop',
-    date: '05 SEP 2026',
-    month: 'SEP',
-    venue: 'GBK Madya Stadium',
-    city: 'Jakarta',
-    price: 525000,
-    image: 'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=1000&q=85',
-    tag: 'LIMITED RUN',
-    description:
-      'An immersive live show with a full-scale stage, unexpected collaborations, and a setlist made for singing together.',
-  },
-];
+function mapApiEvent(item: ApiEvent): Concert {
+  const { label, month } = formatEventDate(item.event_date);
+  const prices = (item.ticket_categories ?? [])
+    .map((c) => Number(c.price))
+    .filter((n) => Number.isFinite(n) && n >= 0);
+  const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
+  const artistNames = (item.artists ?? []).map((a) => a.name).join(', ');
+  const city = item.location.split(',').pop()?.trim() || item.location;
 
-const genres = ['All', 'Electronic', 'Indie', 'Pop'];
-const months = ['ALL DATES', 'JUL', 'AUG', 'SEP'];
-const formatPrice = (price: number) =>
-  new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(price);
+  return {
+    id: String(item.id),
+    title: item.title,
+    genre: artistNames || 'Live Concert',
+    date: label,
+    month,
+    venue: item.location,
+    city,
+    price: minPrice,
+    image: getEventImage(item.image),
+    ...(item.sales_status === 'open' ? { tag: 'ON SALE' } : {}),
+    description: item.description,
+  };
+}
+
+const formatPrice = (price: number) => (price > 0 ? formatIdr(price) : 'TBA');
 
 function hapticSelection() {
   if (Platform.OS !== 'web') {
@@ -120,11 +90,43 @@ function hapticSelection() {
 export default function ExploreScreen() {
   const insets = useSafeAreaInsets();
   const searchRef = useRef<TextInputRef>(null);
+  const [concerts, setConcerts] = useState<Concert[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [genreFilter, setGenreFilter] = useState('All');
   const [monthFilter, setMonthFilter] = useState('ALL DATES');
   const [favorites, setFavorites] = useState<string[]>([]);
   const [selectedConcert, setSelectedConcert] = useState<Concert | null>(null);
+
+  const loadConcerts = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const items = await fetchEvents();
+      setConcerts(items.map(mapApiEvent));
+    } catch (error) {
+      if (error instanceof ApiNetworkError) {
+        setLoadError('Unable to reach backend server. Check your EXPO_PUBLIC_API_URL.');
+      } else if (error instanceof ApiError) {
+        setLoadError(error.message);
+      } else {
+        setLoadError('Failed to load concerts.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadConcerts();
+  }, [loadConcerts]);
+
+  const genres = useMemo(() => ['All', 'ON SALE'], []);
+  const months = useMemo(
+    () => ['ALL DATES', ...Array.from(new Set(concerts.map((c) => c.month).filter((m) => m !== 'ALL')))],
+    [concerts]
+  );
 
   const filteredConcerts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -135,12 +137,13 @@ export default function ExploreScreen() {
         `${concert.title} ${concert.genre} ${concert.venue} ${concert.city}`
           .toLowerCase()
           .includes(normalizedQuery);
-      const matchesGenre = genreFilter === 'All' || concert.genre === genreFilter;
+      const matchesGenre =
+        genreFilter === 'All' || (genreFilter === 'ON SALE' && concert.tag === 'ON SALE');
       const matchesMonth = monthFilter === 'ALL DATES' || concert.month === monthFilter;
 
       return matchesQuery && matchesGenre && matchesMonth;
     });
-  }, [genreFilter, monthFilter, query]);
+  }, [concerts, genreFilter, monthFilter, query]);
 
   const featuredConcert = filteredConcerts[0];
   const remainingConcerts = featuredConcert
@@ -320,7 +323,21 @@ export default function ExploreScreen() {
             </ScrollView>
           </View>
 
-          {featuredConcert ? (
+          {loading ? (
+            <View className="items-center justify-center rounded-2xl border border-[#262626] bg-[#141414] py-12">
+              <ActivityIndicator color="#FBBF24" size="large" />
+              <Text className="mt-3 text-[13px] text-[#A1A1AA]">Loading concerts...</Text>
+            </View>
+          ) : loadError ? (
+            <View className="items-center justify-center rounded-2xl border border-[#3A1E1E] bg-[#1A1111] px-5 py-10">
+              <Text className="text-center text-[14px] font-semibold text-[#FCA5A5]">{loadError}</Text>
+              <Pressable
+                className="mt-4 rounded-xl bg-[#FBBF24] px-5 py-2.5"
+                onPress={() => void loadConcerts()}>
+                <Text className="text-[12px] font-extrabold text-[#0B0B0B]">RETRY</Text>
+              </Pressable>
+            </View>
+          ) : featuredConcert ? (
             <Animated.View entering={FadeInDown.duration(420).delay(80)}>
               <View className="mb-4 flex-row items-end justify-between">
                 <View>
@@ -616,22 +633,35 @@ export default function ExploreScreen() {
                   </View>
                   <Pressable
                     accessibilityRole="button"
-                    className={`mt-2 h-[50px] flex-row items-center justify-center rounded-xl ${
+                    className="mt-2 h-[50px] flex-row items-center justify-center rounded-xl bg-[#FBBF24]"
+                    onPress={() => {
+                      const targetId = selectedConcert.id;
+                      setSelectedConcert(null);
+                      router.push(`/event/${targetId}`);
+                    }}>
+                    <Ticket color="#0B0B0B" size={17} />
+                    <Text className="ml-2 text-[12px] font-extrabold tracking-[1px] text-[#0B0B0B]">
+                      SELECT TICKETS
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    className={`mt-2 h-[46px] flex-row items-center justify-center rounded-xl border ${
                       favorites.includes(selectedConcert.id)
-                        ? 'border border-[#FBBF24]'
-                        : 'bg-[#FBBF24]'
+                        ? 'border-[#FBBF24]'
+                        : 'border-[#303030]'
                     }`}
                     onPress={() => toggleFavorite(selectedConcert.id)}>
                     <Heart
-                      color={favorites.includes(selectedConcert.id) ? '#FBBF24' : '#0B0B0B'}
+                      color={favorites.includes(selectedConcert.id) ? '#FBBF24' : '#FFFFFF'}
                       fill={favorites.includes(selectedConcert.id) ? '#FBBF24' : 'transparent'}
-                      size={17}
+                      size={16}
                     />
                     <Text
                       className={`ml-2 text-[12px] font-extrabold tracking-[1px] ${
                         favorites.includes(selectedConcert.id)
                           ? 'text-[#FBBF24]'
-                          : 'text-[#0B0B0B]'
+                          : 'text-white'
                       }`}>
                       {favorites.includes(selectedConcert.id)
                         ? 'SAVED TO YOUR LIST'
