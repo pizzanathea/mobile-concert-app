@@ -11,6 +11,7 @@ import {
   Clock,
   Copy,
   ImagePlus,
+  QrCode,
   Timer,
   XCircle,
 } from 'lucide-react-native';
@@ -25,6 +26,7 @@ import {
   fetchOrderDetail,
   fetchOrderPayment,
   fetchPaymentMethods,
+  fetchPaymentQrDataUri,
   initiatePayment,
   uploadPaymentProof,
   type ApiOrder,
@@ -59,6 +61,8 @@ export default function PaymentScreen() {
   const [selectedFile, setSelectedFile] = useState<ProofFileInput | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [selectedMethod, setSelectedMethod] = useState<'qris' | 'bank_transfer'>('qris');
+  const [qrisQrUri, setQrisQrUri] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<'order' | 'account' | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
 
@@ -80,11 +84,19 @@ export default function PaymentScreen() {
       try {
         const existingPayment = await fetchOrderPayment(orderId);
         setPayment(existingPayment);
+        if (existingPayment.method === 'qris') {
+          setSelectedMethod('qris');
+          fetchPaymentQrDataUri(orderId).then(setQrisQrUri).catch(() => setQrisQrUri(null));
+        } else {
+          setSelectedMethod('bank_transfer');
+          setQrisQrUri(null);
+        }
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 404)) {
           throw err;
         }
         setPayment(null);
+        setQrisQrUri(null);
       }
     } catch (error) {
       if (error instanceof ApiNetworkError) {
@@ -116,15 +128,22 @@ export default function PaymentScreen() {
     setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
   }
 
-  async function handleInitiateBankTransfer() {
+  async function handleInitiatePayment() {
     if (!orderId) return;
     setBusy(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
-      const created = await initiatePayment(orderId, 'bank_transfer');
+      const created = await initiatePayment(orderId, selectedMethod);
       setPayment(created);
-      setSuccessMessage('Payment initiated. Upload your transfer proof below.');
+      if (selectedMethod === 'qris') {
+        const qr = await fetchPaymentQrDataUri(orderId);
+        setQrisQrUri(qr);
+        setSuccessMessage('QRIS generated. Scan the QR code and upload your payment proof below.');
+      } else {
+        setQrisQrUri(null);
+        setSuccessMessage('Bank transfer initiated. Upload your transfer proof below.');
+      }
     } catch (error) {
       setErrorMessage(error instanceof ApiError ? error.message : 'Failed to initiate payment.');
     } finally {
@@ -145,33 +164,39 @@ export default function PaymentScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
-        quality: 0.9,
+        quality: 0.8,
       });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
-      const fileName =
-        asset.fileName ||
-        asset.uri.split('/').pop() ||
-        `proof-${Date.now()}.jpg`;
-      const mimeType =
-        asset.mimeType ||
-        (fileName.toLowerCase().endsWith('.png')
-          ? 'image/png'
-          : fileName.toLowerCase().endsWith('.webp')
-            ? 'image/webp'
-            : 'image/jpeg');
+
+      const inferMimeAndExt = (rawMime?: string | null, rawName?: string | null) => {
+        const lowerMime = (rawMime ?? '').toLowerCase();
+        const lowerName = (rawName ?? '').toLowerCase();
+        if (lowerMime.includes('png') || lowerName.endsWith('.png')) {
+          return { mime: 'image/png', ext: '.png' };
+        }
+        if (lowerMime.includes('webp') || lowerName.endsWith('.webp')) {
+          return { mime: 'image/webp', ext: '.webp' };
+        }
+        return { mime: 'image/jpeg', ext: '.jpg' };
+      };
 
       if (Platform.OS === 'web') {
         const resp = await fetch(asset.uri);
         const blob = await resp.blob();
-        setSelectedFile({ kind: 'blob', blob, name: fileName });
+        const { ext } = inferMimeAndExt(asset.mimeType || blob.type, asset.fileName);
+        const cleanName = `proof-${Date.now()}${ext}`;
+        setSelectedFile({ kind: 'blob', blob, name: cleanName });
+        setSelectedFileName(asset.fileName || cleanName);
       } else {
-        setSelectedFile({ kind: 'uri', uri: asset.uri, name: fileName, type: mimeType });
+        const { mime, ext } = inferMimeAndExt(asset.mimeType, asset.fileName || asset.uri);
+        const cleanName = `proof-${Date.now()}${ext}`;
+        setSelectedFile({ kind: 'uri', uri: asset.uri, name: cleanName, type: mime });
+        setSelectedFileName(asset.fileName || cleanName);
       }
-      setSelectedFileName(fileName);
       setPreviewUrl(asset.uri);
-    } catch {
-      setErrorMessage('Failed to open image picker.');
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to open image picker.');
     }
   }
 
@@ -190,7 +215,15 @@ export default function PaymentScreen() {
       setPayment(updated);
       setSuccessMessage('Payment proof uploaded! Waiting for admin verification.');
     } catch (error) {
-      setErrorMessage(error instanceof ApiError ? error.message : 'Failed to upload proof.');
+      if (error instanceof ApiNetworkError) {
+        setErrorMessage('Network error while uploading proof. Check backend connection.');
+      } else if (error instanceof ApiError) {
+        setErrorMessage(error.message);
+      } else if (error instanceof Error) {
+        setErrorMessage(error.message);
+      } else {
+        setErrorMessage('Failed to upload proof.');
+      }
     } finally {
       setBusy(false);
     }
@@ -335,43 +368,113 @@ export default function PaymentScreen() {
               </View>
 
               {!payment || payment.status === 'rejected' ? (
-                <View className="rounded-2xl border border-[#282828] bg-[#171717] p-5">
+                <View className="gap-4 rounded-2xl border border-[#282828] bg-[#171717] p-5">
+                  <Text className="text-[10px] font-bold tracking-[2px] text-[#FBBF24]">
+                    CHOOSE PAYMENT METHOD
+                  </Text>
+                  <View className="flex-row gap-3">
+                    <Pressable
+                      className={`flex-1 items-center rounded-xl border p-3.5 ${
+                        selectedMethod === 'qris'
+                          ? 'border-[#FBBF24] bg-[#211B0D]'
+                          : 'border-[#303030] bg-[#121212]'
+                      }`}
+                      onPress={() => setSelectedMethod('qris')}>
+                      <QrCode color={selectedMethod === 'qris' ? '#FBBF24' : '#A1A1AA'} size={20} />
+                      <Text
+                        className={`mt-2 text-[12px] font-extrabold ${
+                          selectedMethod === 'qris' ? 'text-[#FBBF24]' : 'text-white'
+                        }`}>
+                        QRIS
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      className={`flex-1 items-center rounded-xl border p-3.5 ${
+                        selectedMethod === 'bank_transfer'
+                          ? 'border-[#FBBF24] bg-[#211B0D]'
+                          : 'border-[#303030] bg-[#121212]'
+                      }`}
+                      onPress={() => setSelectedMethod('bank_transfer')}>
+                      <Building2
+                        color={selectedMethod === 'bank_transfer' ? '#FBBF24' : '#A1A1AA'}
+                        size={20}
+                      />
+                      <Text
+                        className={`mt-2 text-[12px] font-extrabold ${
+                          selectedMethod === 'bank_transfer' ? 'text-[#FBBF24]' : 'text-white'
+                        }`}>
+                        BANK TRANSFER
+                      </Text>
+                    </Pressable>
+                  </View>
+
                   {payment?.status === 'rejected' ? (
-                    <View className="mb-4 flex-row items-start rounded-xl border border-[#7F1D1D] bg-[#241111] p-3">
+                    <View className="flex-row items-start rounded-xl border border-[#7F1D1D] bg-[#241111] p-3">
                       <XCircle color="#FCA5A5" size={16} style={{ marginTop: 1 }} />
                       <Text className="ml-2 flex-1 text-[12px] text-[#FCA5A5]">
                         Previous payment rejected: {payment.rejection_reason ?? 'No reason provided'}
                       </Text>
                     </View>
                   ) : null}
+
                   <Pressable
                     disabled={busy || Boolean(countdown?.expired)}
                     className={`h-[50px] items-center justify-center rounded-xl ${
                       busy || countdown?.expired ? 'bg-[#2A2A2A]' : 'bg-[#FBBF24]'
                     }`}
-                    onPress={() => void handleInitiateBankTransfer()}>
+                    onPress={() => void handleInitiatePayment()}>
                     <Text
                       className={`text-[12px] font-extrabold tracking-[1px] ${
                         busy || countdown?.expired ? 'text-[#71717A]' : 'text-[#0B0B0B]'
                       }`}>
-                      {payment?.status === 'rejected'
-                        ? 'RE-INITIATE BANK TRANSFER'
-                        : 'PAY WITH BANK TRANSFER'}
+                      {selectedMethod === 'qris'
+                        ? payment?.status === 'rejected'
+                          ? 'GENERATE NEW QRIS'
+                          : 'PAY WITH QRIS'
+                        : payment?.status === 'rejected'
+                          ? 'RE-INITIATE BANK TRANSFER'
+                          : 'PAY WITH BANK TRANSFER'}
                     </Text>
                   </Pressable>
                 </View>
               ) : (
-                <View className="gap-3 rounded-2xl border border-[#282828] bg-[#171717] p-5">
-                  <View className="flex-row items-center">
-                    {payment.status === 'verified' ? (
-                      <CheckCircle2 color="#4ADE80" size={18} />
-                    ) : (
-                      <Clock color="#FBBF24" size={18} />
-                    )}
-                    <Text className="ml-2 text-[13px] font-bold text-white">
-                      PAYMENT STATUS: {payment.status.toUpperCase()}
-                    </Text>
+                <View className="gap-4 rounded-2xl border border-[#282828] bg-[#171717] p-5">
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-row items-center">
+                      {payment.status === 'verified' ? (
+                        <CheckCircle2 color="#4ADE80" size={18} />
+                      ) : (
+                        <Clock color="#FBBF24" size={18} />
+                      )}
+                      <Text className="ml-2 text-[13px] font-bold text-white">
+                        {payment.method.toUpperCase()} · {payment.status.toUpperCase()}
+                      </Text>
+                    </View>
                   </View>
+
+                  {payment.method === 'qris' && payment.status !== 'verified' ? (
+                    <View className="items-center rounded-2xl border border-[#262626] bg-[#121212] p-5">
+                      <Text className="mb-3 text-[10px] font-bold tracking-[2px] text-[#FBBF24]">
+                        SCAN QRIS TO PAY
+                      </Text>
+                      <View className="rounded-2xl bg-white p-3">
+                        {qrisQrUri ? (
+                          <Image
+                            contentFit="contain"
+                            source={{ uri: qrisQrUri }}
+                            style={{ width: 210, height: 210 }}
+                          />
+                        ) : (
+                          <View className="h-[210px] w-[210px] items-center justify-center">
+                            <ActivityIndicator color="#0B0B0B" />
+                          </View>
+                        )}
+                      </View>
+                      <Text className="mt-3 text-center text-[11px] text-[#A1A1AA]">
+                        Scan QRIS menggunakan e-wallet/m-banking, lalu upload bukti bayar di bawah untuk verifikasi admin.
+                      </Text>
+                    </View>
+                  ) : null}
 
                   {payment.status !== 'verified' ? (
                     <>

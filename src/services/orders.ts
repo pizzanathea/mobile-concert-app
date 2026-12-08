@@ -1,4 +1,4 @@
-import { apiRequest } from '@/hooks/services/api';
+import { ApiError, ApiNetworkError, apiRequest, buildApiUrl, getAuthToken } from '@/hooks/services/api';
 
 export type ApiOrderItem = {
   id: number;
@@ -108,16 +108,96 @@ export async function uploadPaymentProof(
   const form = new FormData();
   if (file.kind === 'blob') {
     form.append('proof', file.blob, file.name);
-  } else {
-    form.append('proof', {
-      uri: file.uri,
-      name: file.name,
-      type: file.type,
-    } as unknown as Blob);
+    const envelope = await apiRequest<ApiPayment>(`/orders/${orderId}/payment/proof`, {
+      method: 'POST',
+      body: form,
+    });
+    return envelope.data;
   }
-  const envelope = await apiRequest<ApiPayment>(`/orders/${orderId}/payment/proof`, {
-    method: 'POST',
-    body: form,
+
+  // On React Native 0.88 / Expo 58, global fetch rejects `{ uri, name, type }` FormData parts
+  // with "Unsupported FormDataPart implementation", whereas XMLHttpRequest uses native RCTNetworking.
+  form.append('proof', {
+    uri: file.uri,
+    name: file.name,
+    type: file.type,
+  } as unknown as Blob);
+
+  const url = buildApiUrl(`/orders/${orderId}/payment/proof`);
+  const token = getAuthToken();
+
+  return new Promise<ApiPayment>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.setRequestHeader('Accept', 'application/json');
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+    xhr.onerror = () => {
+      reject(new ApiNetworkError('Network error while uploading proof.'));
+    };
+    xhr.onload = () => {
+      let payload: { success?: boolean; message?: string; data?: ApiPayment } | null = null;
+      try {
+        payload = JSON.parse(xhr.responseText) as {
+          success?: boolean;
+          message?: string;
+          data?: ApiPayment;
+        };
+      } catch {
+        payload = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && payload?.success !== false && payload?.data) {
+        resolve(payload.data);
+        return;
+      }
+      const message =
+        typeof payload?.message === 'string' && payload.message.trim().length > 0
+          ? payload.message
+          : `Upload failed with status ${xhr.status}.`;
+      reject(new ApiError(message, xhr.status));
+    };
+    xhr.send(form);
   });
-  return envelope.data;
+}
+
+function bufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let output = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b1 = bytes[i] ?? 0;
+    const b2 = bytes[i + 1] ?? 0;
+    const b3 = bytes[i + 2] ?? 0;
+    const triplet = (b1 << 16) | (b2 << 8) | b3;
+    output += chars[(triplet >> 18) & 0x3f];
+    output += chars[(triplet >> 12) & 0x3f];
+    output += i + 1 < bytes.length ? chars[(triplet >> 6) & 0x3f] : '=';
+    output += i + 2 < bytes.length ? chars[triplet & 0x3f] : '=';
+  }
+  return output;
+}
+
+export async function fetchPaymentQrDataUri(orderId: string | number): Promise<string> {
+  const token = getAuthToken();
+  const url = buildApiUrl(`/orders/${orderId}/payment/qr`);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new ApiNetworkError();
+    }
+    throw error;
+  }
+
+  if (!response.ok) {
+    throw new ApiError(`Failed to load QRIS image (${response.status}).`, response.status);
+  }
+
+  const buffer = await response.arrayBuffer();
+  return `data:image/png;base64,${bufferToBase64(buffer)}`;
 }
