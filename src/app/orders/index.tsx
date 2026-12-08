@@ -1,14 +1,16 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft, ArrowRight, Receipt, RefreshCw } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, ApiNetworkError } from '@/hooks/services/api';
 import { formatIdr } from '@/services/events';
 import { fetchOrders, type ApiOrder } from '@/services/orders';
+
+type StatusFilter = 'all' | 'pending' | 'paid' | 'expired';
 
 function statusBadgeStyle(status: ApiOrder['status']) {
   if (status === 'paid') return { box: 'border-[#22C55E]/40 bg-[#22C55E]/15', text: 'text-[#4ADE80]' };
@@ -18,11 +20,14 @@ function statusBadgeStyle(status: ApiOrder['status']) {
 
 export default function OrdersScreen() {
   const [orders, setOrders] = useState<ApiOrder[]>([]);
+  const [filter, setFilter] = useState<StatusFilter>('all');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadOrders = useCallback(async () => {
-    setLoading(true);
+  const loadOrders = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     setErrorMessage(null);
     try {
       const list = await fetchOrders();
@@ -37,12 +42,29 @@ export default function OrdersScreen() {
       }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     void loadOrders();
   }, [loadOrders]);
+
+  const counts = useMemo(
+    () => ({
+      all: orders.length,
+      pending: orders.filter((o) => o.status === 'pending').length,
+      paid: orders.filter((o) => o.status === 'paid').length,
+      expired: orders.filter((o) => o.status === 'expired' || o.status === 'cancelled').length,
+    }),
+    [orders]
+  );
+
+  const filtered = useMemo(() => {
+    if (filter === 'all') return orders;
+    if (filter === 'expired') return orders.filter((o) => o.status === 'expired' || o.status === 'cancelled');
+    return orders.filter((o) => o.status === filter);
+  }, [filter, orders]);
 
   return (
     <SafeAreaView className="flex-1 bg-[#0B0B0B]" edges={['top', 'bottom']}>
@@ -64,7 +86,7 @@ export default function OrdersScreen() {
           <Pressable
             accessibilityLabel="Refresh orders"
             className="h-9 w-9 items-center justify-center rounded-full border border-[#303030] bg-[#171717]"
-            onPress={() => void loadOrders()}>
+            onPress={() => void loadOrders(true)}>
             <RefreshCw color="#FBBF24" size={15} />
           </Pressable>
         </View>
@@ -72,9 +94,43 @@ export default function OrdersScreen() {
 
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 20, paddingTop: 20 }}
+        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 20, paddingTop: 18 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadOrders(true)}
+            tintColor="#FBBF24"
+          />
+        }
         showsVerticalScrollIndicator={false}>
         <View className="w-full max-w-[640px]">
+          <ScrollView
+            className="mb-5"
+            contentContainerStyle={{ gap: 8 }}
+            horizontal
+            showsHorizontalScrollIndicator={false}>
+            {(['all', 'pending', 'paid', 'expired'] as const).map((key) => {
+              const active = filter === key;
+              return (
+                <Pressable
+                  key={key}
+                  className={`flex-row items-center rounded-full border px-3.5 py-2 ${
+                    active
+                      ? 'border-[#FBBF24] bg-[#FBBF24]'
+                      : 'border-[#303030] bg-[#171717]'
+                  }`}
+                  onPress={() => setFilter(key)}>
+                  <Text
+                    className={`text-[11px] font-extrabold uppercase tracking-[0.8px] ${
+                      active ? 'text-[#0B0B0B]' : 'text-[#A1A1AA]'
+                    }`}>
+                    {key} ({counts[key]})
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
           {loading ? (
             <View className="items-center py-14">
               <ActivityIndicator color="#FBBF24" size="large" />
@@ -83,12 +139,14 @@ export default function OrdersScreen() {
             <View className="rounded-2xl border border-[#7F1D1D] bg-[#241111] p-5">
               <Text className="text-[13px] text-[#FCA5A5]">{errorMessage}</Text>
             </View>
-          ) : orders.length === 0 ? (
+          ) : filtered.length === 0 ? (
             <View className="items-center rounded-2xl border border-[#282828] bg-[#171717] px-5 py-12">
               <View className="h-14 w-14 items-center justify-center rounded-full bg-[#FBBF24]/15">
                 <Receipt color="#FBBF24" size={26} />
               </View>
-              <Text className="mt-4 text-[16px] font-bold text-white">No orders yet</Text>
+              <Text className="mt-4 text-[16px] font-bold text-white">
+                {filter === 'all' ? 'No orders yet' : `No ${filter} orders`}
+              </Text>
               <Text className="mt-1 text-center text-[12px] text-[#A1A1AA]">
                 Explore concerts and book your first pass.
               </Text>
@@ -100,7 +158,7 @@ export default function OrdersScreen() {
             </View>
           ) : (
             <Animated.View className="gap-3.5 pb-8" entering={FadeInDown.duration(340)}>
-              {orders.map((order) => {
+              {filtered.map((order) => {
                 const badge = statusBadgeStyle(order.status);
                 return (
                   <View

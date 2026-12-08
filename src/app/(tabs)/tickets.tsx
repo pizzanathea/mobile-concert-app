@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowRight, CalendarDays, MapPin, QrCode, RefreshCw, Ticket } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,10 +14,12 @@ export default function TicketsTabScreen() {
   const insets = useSafeAreaInsets();
   const [tickets, setTickets] = useState<ApiTicket[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const loadTickets = useCallback(async () => {
-    setLoading(true);
+  const loadTickets = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     setErrorMessage(null);
     try {
       const list = await fetchTickets();
@@ -32,6 +34,7 @@ export default function TicketsTabScreen() {
       }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -50,6 +53,13 @@ export default function TicketsTabScreen() {
           paddingTop: 16,
           paddingBottom: Math.max(insets.bottom + 104, 120),
         }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadTickets(true)}
+            tintColor="#FBBF24"
+          />
+        }
         showsVerticalScrollIndicator={false}>
         <View className="w-full max-w-[640px]">
           <View className="mb-7 flex-row items-center justify-between">

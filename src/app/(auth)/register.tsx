@@ -1,11 +1,10 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import type { TextInputRef } from '@expo/ui';
 
 import { AuthCheckbox } from '@/components/auth/AuthCheckbox';
 import { AuthFooter } from '@/components/auth/AuthFooter';
-import { AuthInput } from '@/components/auth/AuthInput';
+import { AuthInput, type AuthInputRef } from '@/components/auth/AuthInput';
 import { AuthScreen } from '@/components/auth/AuthScreen';
 import { PasswordInput } from '@/components/auth/PasswordInput';
 import { PrimaryButton } from '@/components/auth/PrimaryButton';
@@ -52,10 +51,10 @@ export default function RegisterScreen() {
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const fullNameInput = useRef<TextInputRef>(null);
-  const emailInput = useRef<TextInputRef>(null);
-  const passwordInput = useRef<TextInputRef>(null);
-  const confirmPasswordInput = useRef<TextInputRef>(null);
+  const fullNameInput = useRef<AuthInputRef>(null);
+  const emailInput = useRef<AuthInputRef>(null);
+  const passwordInput = useRef<AuthInputRef>(null);
+  const confirmPasswordInput = useRef<AuthInputRef>(null);
 
   const errors = validate(values);
   const isValid = Object.values(errors).every((error) => !error);

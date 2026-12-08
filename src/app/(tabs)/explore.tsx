@@ -24,6 +24,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -92,6 +93,7 @@ export default function ExploreScreen() {
   const searchRef = useRef<TextInputRef>(null);
   const [concerts, setConcerts] = useState<Concert[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [genreFilter, setGenreFilter] = useState('All');
@@ -99,8 +101,9 @@ export default function ExploreScreen() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [selectedConcert, setSelectedConcert] = useState<Concert | null>(null);
 
-  const loadConcerts = useCallback(async () => {
-    setLoading(true);
+  const loadConcerts = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     setLoadError(null);
     try {
       const items = await fetchEvents();
@@ -115,6 +118,7 @@ export default function ExploreScreen() {
       }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -176,6 +180,13 @@ export default function ExploreScreen() {
           paddingBottom: Math.max(insets.bottom + 104, 120),
         }}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadConcerts(true)}
+            tintColor="#FBBF24"
+          />
+        }
         showsVerticalScrollIndicator={false}>
         <View className="w-full max-w-[640px]">
           <View className="mb-9 flex-row items-center justify-between">

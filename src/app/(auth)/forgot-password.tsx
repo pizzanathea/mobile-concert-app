@@ -1,9 +1,8 @@
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import type { TextInputRef } from '@expo/ui';
 
 import { AuthFooter } from '@/components/auth/AuthFooter';
-import { AuthInput } from '@/components/auth/AuthInput';
+import { AuthInput, type AuthInputRef } from '@/components/auth/AuthInput';
 import { AuthScreen } from '@/components/auth/AuthScreen';
 import { PrimaryButton } from '@/components/auth/PrimaryButton';
 import { getEmailError } from '@/components/auth/validation';
@@ -17,7 +16,7 @@ export default function ForgotPasswordScreen() {
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const emailInput = useRef<TextInputRef>(null);
+  const emailInput = useRef<AuthInputRef>(null);
   const emailError = getEmailError(email);
   const isValid = !emailError;
 

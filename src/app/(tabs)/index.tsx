@@ -13,38 +13,60 @@ import {
   User,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getCachedUser } from '@/services/auth';
+import { getCachedUser, isSignedIn, type AuthUser } from '@/services/auth';
 import { fetchEvents, formatEventDate, formatIdr, getEventImage, type ApiEvent } from '@/services/events';
+import { fetchOrders } from '@/services/orders';
+import { fetchTickets } from '@/services/tickets';
+
+function getMinPrice(ev: ApiEvent): number {
+  const prices = (ev.ticket_categories ?? [])
+    .map((c) => Number(c.price))
+    .filter((n) => Number.isFinite(n) && n >= 0);
+  return prices.length > 0 ? Math.min(...prices) : 0;
+}
 
 export default function HomeTabScreen() {
   const insets = useSafeAreaInsets();
-  const user = getCachedUser();
-  const [featured, setFeatured] = useState<ApiEvent | null>(null);
-  const [loadingFeatured, setLoadingFeatured] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [events, setEvents] = useState<ApiEvent[]>([]);
+  const [ticketCount, setTicketCount] = useState<number>(0);
+  const [orderCount, setOrderCount] = useState<number>(0);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const loadFeatured = useCallback(async () => {
-    setLoadingFeatured(true);
+  const loadHomeData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    const hasSession = isSignedIn();
+    setSignedIn(hasSession);
+    setUser(getCachedUser());
     try {
       const list = await fetchEvents();
-      setFeatured(list[0] ?? null);
+      setEvents(list);
+      if (hasSession) {
+        const [ordersRes, ticketsRes] = await Promise.allSettled([fetchOrders(), fetchTickets()]);
+        if (ordersRes.status === 'fulfilled') setOrderCount(ordersRes.value.length);
+        if (ticketsRes.status === 'fulfilled') setTicketCount(ticketsRes.value.length);
+      }
     } catch {
-      setFeatured(null);
+      setEvents([]);
     } finally {
-      setLoadingFeatured(false);
+      setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadFeatured();
-  }, [loadFeatured]);
+    void loadHomeData();
+  }, [loadHomeData]);
 
-  const minPrice = featured?.ticket_categories?.length
-    ? Math.min(...featured.ticket_categories.map((c) => Number(c.price)).filter((n) => Number.isFinite(n)))
-    : 0;
+  const featured = events[0] ?? null;
+  const upcoming = events.slice(1);
 
   return (
     <SafeAreaView className="flex-1 bg-[#0B0B0B]" edges={['top', 'left', 'right']}>
@@ -57,6 +79,13 @@ export default function HomeTabScreen() {
           paddingTop: 16,
           paddingBottom: Math.max(insets.bottom + 104, 120),
         }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadHomeData(true)}
+            tintColor="#FBBF24"
+          />
+        }
         showsVerticalScrollIndicator={false}>
         <View className="w-full max-w-[640px]">
           <View className="mb-8 flex-row items-center justify-between">
@@ -82,13 +111,40 @@ export default function HomeTabScreen() {
             <Text className="mb-2 text-[10px] font-bold tracking-[3px] text-[#FBBF24]">
               LIVE MUSIC PASS
             </Text>
-            <Text className="text-[34px] font-black leading-[38px] tracking-[-1px] text-white">
-              {user ? `READY FOR\nTHE STAGE, ${user.name.split(' ')[0].toUpperCase()}?` : 'EXPERIENCE\nTHE LIVE SOUND.'}
+            <Text className="text-[32px] font-black leading-[36px] tracking-[-1px] text-white">
+              {user
+                ? `READY FOR\nTHE STAGE, ${user.name.split(' ')[0].toUpperCase()}?`
+                : 'EXPERIENCE\nTHE LIVE SOUND.'}
             </Text>
             <Text className="mt-2.5 text-[13px] leading-[20px] text-[#A1A1AA]">
               Book official concert passes, track your payments, and enter with your digital QR ticket.
             </Text>
           </Animated.View>
+
+          {signedIn ? (
+            <Animated.View className="mt-6 flex-row gap-3" entering={FadeInDown.duration(380).delay(40)}>
+              <Pressable
+                className="flex-1 rounded-2xl border border-[#282828] bg-[#171717] p-4"
+                onPress={() => router.push('/(tabs)/tickets')}>
+                <View className="flex-row items-center justify-between">
+                  <Ticket color="#FBBF24" size={18} />
+                  <ArrowRight color="#52525B" size={14} />
+                </View>
+                <Text className="mt-3 text-[24px] font-black text-white">{ticketCount}</Text>
+                <Text className="text-[11px] font-semibold text-[#A1A1AA]">Active Tickets</Text>
+              </Pressable>
+              <Pressable
+                className="flex-1 rounded-2xl border border-[#282828] bg-[#171717] p-4"
+                onPress={() => router.push('/orders')}>
+                <View className="flex-row items-center justify-between">
+                  <Receipt color="#FBBF24" size={18} />
+                  <ArrowRight color="#52525B" size={14} />
+                </View>
+                <Text className="mt-3 text-[24px] font-black text-white">{orderCount}</Text>
+                <Text className="text-[11px] font-semibold text-[#A1A1AA]">Total Orders</Text>
+              </Pressable>
+            </Animated.View>
+          ) : null}
 
           <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(70)}>
             <View className="mb-3 flex-row items-center justify-between">
@@ -98,7 +154,7 @@ export default function HomeTabScreen() {
               </Pressable>
             </View>
 
-            {loadingFeatured ? (
+            {loading ? (
               <View className="h-[220px] items-center justify-center rounded-2xl border border-[#282828] bg-[#171717]">
                 <ActivityIndicator color="#FBBF24" />
               </View>
@@ -150,7 +206,7 @@ export default function HomeTabScreen() {
                       STARTING FROM
                     </Text>
                     <Text className="mt-0.5 text-[15px] font-black text-[#FBBF24]">
-                      {minPrice > 0 ? formatIdr(minPrice) : 'View Categories'}
+                      {getMinPrice(featured) > 0 ? formatIdr(getMinPrice(featured)) : 'View Categories'}
                     </Text>
                   </View>
                   <View className="flex-row items-center rounded-xl bg-[#FBBF24] px-3.5 py-2">
@@ -174,7 +230,52 @@ export default function HomeTabScreen() {
             )}
           </Animated.View>
 
-          <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(130)}>
+          {upcoming.length > 0 ? (
+            <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(110)}>
+              <Text className="mb-3 text-[10px] font-bold tracking-[2px] text-[#FBBF24]">
+                UPCOMING SHOWS
+              </Text>
+              <View className="gap-3">
+                {upcoming.map((ev) => {
+                  const price = getMinPrice(ev);
+                  return (
+                    <Pressable
+                      key={ev.id}
+                      className="flex-row overflow-hidden rounded-2xl border border-[#282828] bg-[#171717]"
+                      onPress={() => router.push(`/event/${ev.id}`)}>
+                      <Image
+                        contentFit="cover"
+                        source={{ uri: getEventImage(ev.image) }}
+                        style={{ width: 96, height: 108, backgroundColor: '#242424' }}
+                        transition={200}
+                      />
+                      <View className="flex-1 justify-between p-3.5">
+                        <View>
+                          <Text className="text-[10px] font-bold tracking-[1.5px] text-[#FBBF24]">
+                            {formatEventDate(ev.event_date).label}
+                          </Text>
+                          <Text className="mt-0.5 text-[15px] font-black text-white" numberOfLines={1}>
+                            {ev.title}
+                          </Text>
+                          <Text className="mt-0.5 text-[11px] text-[#A1A1AA]" numberOfLines={1}>
+                            {ev.location}
+                          </Text>
+                        </View>
+                        <View className="mt-2 flex-row items-center justify-between">
+                          <Text className="text-[12px] font-extrabold text-white">
+                            {price > 0 ? formatIdr(price) : 'TBA'}
+                          </Text>
+                          <ArrowRight color="#FBBF24" size={14} />
+                        </View>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Animated.View>
+          ) : null}
+
+          <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(140)}>
             <Text className="mb-3 text-[10px] font-bold tracking-[2px] text-[#FBBF24]">
               QUICK ACCESS
             </Text>

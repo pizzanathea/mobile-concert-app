@@ -17,11 +17,11 @@ export function AuthScreen({ title, description = '', children }: AuthScreenProp
     <SafeAreaView className="flex-1 bg-[#080500]" edges={['left', 'right', 'bottom']}>
       <KeyboardAvoidingView
         className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
           className="flex-1"
           contentContainerStyle={{ flexGrow: 1 }}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps="always"
           showsVerticalScrollIndicator={false}>
           <View className="flex-1 bg-white">
             <SafeAreaView className="bg-white" edges={['top']}>

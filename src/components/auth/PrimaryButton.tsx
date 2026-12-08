@@ -29,6 +29,7 @@ export function PrimaryButton({ title, onPress, disabled = false, loading = fals
       <Pressable
         onPress={onPress}
         disabled={unavailable}
+        hitSlop={8}
         onPressIn={() => {
           pressedProgress.set(1);
         }}
@@ -37,8 +38,8 @@ export function PrimaryButton({ title, onPress, disabled = false, loading = fals
         }}
         accessibilityRole="button"
         accessibilityState={{ disabled: unavailable, busy: loading }}
-        className={`h-8 items-center justify-center border border-[#222222] bg-white ${
-          unavailable ? 'opacity-70' : 'active:opacity-90'
+        className={`h-12 items-center justify-center rounded-md border border-[#222222] bg-white ${
+          unavailable ? 'opacity-60' : 'active:opacity-85'
         }`}>
         {loading ? (
           <ActivityIndicator color={AuthColors.text} />

@@ -1,9 +1,21 @@
+import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowLeft, Building2, CheckCircle2, Clock, Upload, XCircle } from 'lucide-react-native';
+import {
+  ArrowLeft,
+  Building2,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  ImagePlus,
+  Timer,
+  XCircle,
+} from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -21,6 +33,20 @@ import {
   type ProofFileInput,
 } from '@/services/orders';
 
+function formatCountdown(expiresAt: string | null, nowMs: number): { label: string; expired: boolean } | null {
+  if (!expiresAt) return null;
+  const target = new Date(expiresAt).getTime();
+  if (Number.isNaN(target)) return null;
+  const diffSec = Math.floor((target - nowMs) / 1000);
+  if (diffSec <= 0) return { label: '00:00 · EXPIRED', expired: true };
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return {
+    label: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} remaining`,
+    expired: false,
+  };
+}
+
 export default function PaymentScreen() {
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const [order, setOrder] = useState<ApiOrder | null>(null);
@@ -33,7 +59,8 @@ export default function PaymentScreen() {
   const [selectedFile, setSelectedFile] = useState<ProofFileInput | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [nativeUri, setNativeUri] = useState('');
+  const [copiedKey, setCopiedKey] = useState<'order' | 'account' | null>(null);
+  const [nowMs, setNowMs] = useState<number>(0);
 
   const loadData = useCallback(async () => {
     if (!orderId) {
@@ -76,6 +103,19 @@ export default function PaymentScreen() {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    setNowMs(Date.now());
+    if (!order || order.status !== 'pending' || !order.expires_at) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [order]);
+
+  async function handleCopy(text: string, key: 'order' | 'account') {
+    await Clipboard.setStringAsync(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
+  }
+
   async function handleInitiateBankTransfer() {
     if (!orderId) return;
     setBusy(true);
@@ -92,37 +132,52 @@ export default function PaymentScreen() {
     }
   }
 
-  function handlePickWebFile() {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/png,image/jpeg,image/webp';
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      setSelectedFile({ kind: 'blob', blob: file, name: file.name });
-      setSelectedFileName(file.name);
-      setPreviewUrl(URL.createObjectURL(file));
-      setErrorMessage(null);
-    };
-    input.click();
+  async function handlePickImage() {
+    setErrorMessage(null);
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setErrorMessage('Gallery permission is required to choose a payment proof image.');
+          return;
+        }
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.9,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const fileName =
+        asset.fileName ||
+        asset.uri.split('/').pop() ||
+        `proof-${Date.now()}.jpg`;
+      const mimeType =
+        asset.mimeType ||
+        (fileName.toLowerCase().endsWith('.png')
+          ? 'image/png'
+          : fileName.toLowerCase().endsWith('.webp')
+            ? 'image/webp'
+            : 'image/jpeg');
+
+      if (Platform.OS === 'web') {
+        const resp = await fetch(asset.uri);
+        const blob = await resp.blob();
+        setSelectedFile({ kind: 'blob', blob, name: fileName });
+      } else {
+        setSelectedFile({ kind: 'uri', uri: asset.uri, name: fileName, type: mimeType });
+      }
+      setSelectedFileName(fileName);
+      setPreviewUrl(asset.uri);
+    } catch {
+      setErrorMessage('Failed to open image picker.');
+    }
   }
 
   async function handleUploadProof() {
     if (!orderId) return;
-    let fileToUpload: ProofFileInput | null = selectedFile;
-    if (Platform.OS !== 'web') {
-      const trimmed = nativeUri.trim();
-      if (!trimmed) {
-        setErrorMessage('Enter a local image URI (e.g., file://...) to upload.');
-        return;
-      }
-      const fileName = trimmed.split('/').pop() || 'proof.jpg';
-      const mime = fileName.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
-      fileToUpload = { kind: 'uri', uri: trimmed, name: fileName, type: mime };
-    }
-
-    if (!fileToUpload) {
+    if (!selectedFile) {
       setErrorMessage('Please choose an image proof file first.');
       return;
     }
@@ -131,7 +186,7 @@ export default function PaymentScreen() {
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
-      const updated = await uploadPaymentProof(orderId, fileToUpload);
+      const updated = await uploadPaymentProof(orderId, selectedFile);
       setPayment(updated);
       setSuccessMessage('Payment proof uploaded! Waiting for admin verification.');
     } catch (error) {
@@ -149,6 +204,9 @@ export default function PaymentScreen() {
       </SafeAreaView>
     );
   }
+
+  const countdown =
+    nowMs > 0 && order?.status === 'pending' ? formatCountdown(order.expires_at, nowMs) : null;
 
   return (
     <SafeAreaView className="flex-1 bg-[#0B0B0B]" edges={['top', 'bottom']}>
@@ -189,21 +247,48 @@ export default function PaymentScreen() {
             <Animated.View className="gap-4 pb-8" entering={FadeInDown.duration(340)}>
               <View className="rounded-2xl border border-[#282828] bg-[#171717] p-5">
                 <View className="flex-row items-center justify-between">
-                  <Text className="font-mono text-[11px] font-bold tracking-[1.5px] text-[#FBBF24]">
-                    {order.order_code}
-                  </Text>
+                  <Pressable
+                    className="flex-row items-center"
+                    onPress={() => void handleCopy(order.order_code, 'order')}>
+                    <Text className="font-mono text-[11px] font-bold tracking-[1.5px] text-[#FBBF24]">
+                      {order.order_code}
+                    </Text>
+                    {copiedKey === 'order' ? (
+                      <Check color="#4ADE80" size={13} style={{ marginLeft: 6 }} />
+                    ) : (
+                      <Copy color="#A1A1AA" size={12} style={{ marginLeft: 6 }} />
+                    )}
+                  </Pressable>
                   <View className="rounded-full border border-[#383838] bg-[#242424] px-3 py-0.5">
                     <Text className="text-[10px] font-bold uppercase text-white">
                       {order.status}
                     </Text>
                   </View>
                 </View>
+
                 <Text className="mt-2 text-[26px] font-black text-white">
                   {formatIdr(order.total_amount)}
                 </Text>
                 <Text className="mt-1 text-[12px] text-[#A1A1AA]">
                   {order.event?.title ?? 'Concert Order'}
                 </Text>
+
+                {countdown ? (
+                  <View
+                    className={`mt-3.5 flex-row items-center self-start rounded-full border px-3 py-1 ${
+                      countdown.expired
+                        ? 'border-[#7F1D1D] bg-[#241111]'
+                        : 'border-[#FBBF24]/40 bg-[#FBBF24]/10'
+                    }`}>
+                    <Timer color={countdown.expired ? '#FCA5A5' : '#FBBF24'} size={13} />
+                    <Text
+                      className={`ml-1.5 font-mono text-[11px] font-bold ${
+                        countdown.expired ? 'text-[#FCA5A5]' : 'text-[#FBBF24]'
+                      }`}>
+                      {countdown.label}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
 
               <View className="rounded-2xl border border-[#282828] bg-[#171717] p-5">
@@ -214,16 +299,33 @@ export default function PaymentScreen() {
                   <Text className="ml-3 text-[14px] font-bold text-white">BANK TRANSFER</Text>
                 </View>
                 {methods?.bank_transfer.available ? (
-                  <View className="mt-4 gap-1.5 rounded-xl border border-[#262626] bg-[#121212] p-3.5">
-                    <Text className="text-[13px] font-bold text-white">
-                      {methods.bank_transfer.bank_name}
-                    </Text>
-                    <Text className="font-mono text-[15px] font-black text-[#FBBF24]">
-                      {methods.bank_transfer.account_number}
-                    </Text>
-                    <Text className="text-[12px] text-[#A1A1AA]">
-                      a.n. {methods.bank_transfer.account_holder}
-                    </Text>
+                  <View className="mt-4 flex-row items-center justify-between rounded-xl border border-[#262626] bg-[#121212] p-3.5">
+                    <View className="flex-1 pr-3">
+                      <Text className="text-[13px] font-bold text-white">
+                        {methods.bank_transfer.bank_name}
+                      </Text>
+                      <Text className="mt-0.5 font-mono text-[16px] font-black text-[#FBBF24]">
+                        {methods.bank_transfer.account_number}
+                      </Text>
+                      <Text className="mt-0.5 text-[12px] text-[#A1A1AA]">
+                        a.n. {methods.bank_transfer.account_holder}
+                      </Text>
+                    </View>
+                    <Pressable
+                      className="flex-row items-center rounded-xl border border-[#383838] bg-[#1C1C1C] px-3 py-2"
+                      onPress={() => void handleCopy(methods.bank_transfer.account_number, 'account')}>
+                      {copiedKey === 'account' ? (
+                        <>
+                          <Check color="#4ADE80" size={13} />
+                          <Text className="ml-1 text-[10px] font-bold text-[#4ADE80]">COPIED</Text>
+                        </>
+                      ) : (
+                        <>
+                          <Copy color="#FBBF24" size={13} />
+                          <Text className="ml-1 text-[10px] font-bold text-white">COPY</Text>
+                        </>
+                      )}
+                    </Pressable>
                   </View>
                 ) : (
                   <Text className="mt-3 text-[12px] leading-[18px] text-[#A1A1AA]">
@@ -243,10 +345,15 @@ export default function PaymentScreen() {
                     </View>
                   ) : null}
                   <Pressable
-                    disabled={busy}
-                    className="h-[50px] items-center justify-center rounded-xl bg-[#FBBF24]"
+                    disabled={busy || Boolean(countdown?.expired)}
+                    className={`h-[50px] items-center justify-center rounded-xl ${
+                      busy || countdown?.expired ? 'bg-[#2A2A2A]' : 'bg-[#FBBF24]'
+                    }`}
                     onPress={() => void handleInitiateBankTransfer()}>
-                    <Text className="text-[12px] font-extrabold tracking-[1px] text-[#0B0B0B]">
+                    <Text
+                      className={`text-[12px] font-extrabold tracking-[1px] ${
+                        busy || countdown?.expired ? 'text-[#71717A]' : 'text-[#0B0B0B]'
+                      }`}>
                       {payment?.status === 'rejected'
                         ? 'RE-INITIATE BANK TRANSFER'
                         : 'PAY WITH BANK TRANSFER'}
@@ -268,43 +375,38 @@ export default function PaymentScreen() {
 
                   {payment.status !== 'verified' ? (
                     <>
-                      {Platform.OS === 'web' ? (
-                        <Pressable
-                          className="h-[48px] flex-row items-center justify-center rounded-xl border border-dashed border-[#404040] bg-[#121212]"
-                          onPress={handlePickWebFile}>
-                          <Upload color="#FBBF24" size={16} />
-                          <Text className="ml-2 text-[12px] font-bold text-white">
-                            {selectedFileName ?? 'CHOOSE PROOF IMAGE (PNG / JPG)'}
-                          </Text>
-                        </Pressable>
-                      ) : (
-                        <TextInput
-                          className="h-[46px] rounded-xl border border-[#383838] bg-[#121212] px-3 text-[12px] text-white"
-                          onChangeText={setNativeUri}
-                          placeholder="Paste image file:// URI..."
-                          placeholderTextColor="#71717A"
-                          value={nativeUri}
-                        />
-                      )}
+                      <Pressable
+                        className="h-[48px] flex-row items-center justify-center rounded-xl border border-dashed border-[#404040] bg-[#121212]"
+                        onPress={() => void handlePickImage()}>
+                        <ImagePlus color="#FBBF24" size={16} />
+                        <Text className="ml-2 text-[12px] font-bold text-white" numberOfLines={1}>
+                          {selectedFileName ?? 'CHOOSE PROOF FROM GALLERY'}
+                        </Text>
+                      </Pressable>
 
                       {previewUrl ? (
                         <View className="overflow-hidden rounded-xl border border-[#282828] bg-[#121212] p-2">
                           <Image
                             contentFit="contain"
                             source={{ uri: previewUrl }}
-                            style={{ width: '100%', height: 180 }}
+                            style={{ width: '100%', height: 190 }}
                           />
                         </View>
                       ) : null}
 
                       <Pressable
-                        disabled={busy}
-                        className="h-[50px] items-center justify-center rounded-xl bg-[#FBBF24]"
+                        disabled={busy || !selectedFile}
+                        className={`h-[50px] items-center justify-center rounded-xl ${
+                          busy || !selectedFile ? 'bg-[#2A2A2A]' : 'bg-[#FBBF24]'
+                        }`}
                         onPress={() => void handleUploadProof()}>
                         {busy ? (
                           <ActivityIndicator color="#0B0B0B" />
                         ) : (
-                          <Text className="text-[12px] font-extrabold tracking-[1px] text-[#0B0B0B]">
+                          <Text
+                            className={`text-[12px] font-extrabold tracking-[1px] ${
+                              busy || !selectedFile ? 'text-[#71717A]' : 'text-[#0B0B0B]'
+                            }`}>
                             UPLOAD PAYMENT PROOF
                           </Text>
                         )}

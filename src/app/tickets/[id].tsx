@@ -1,7 +1,8 @@
+import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowLeft, CalendarDays, MapPin, ShieldCheck } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Check, Copy, MapPin, ShieldCheck } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -17,6 +18,13 @@ export default function TicketDetailScreen() {
   const [qrUri, setQrUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopyCode(code: string) {
+    await Clipboard.setStringAsync(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
 
   const loadTicket = useCallback(async () => {
     if (!id) {
@@ -131,9 +139,18 @@ export default function TicketDetailScreen() {
                     </View>
                   )}
                 </View>
-                <Text className="mt-4 font-mono text-[12px] font-bold tracking-[1px] text-white">
-                  {ticket.code}
-                </Text>
+                <Pressable
+                  className="mt-4 flex-row items-center rounded-full border border-[#303030] bg-[#121212] px-3.5 py-1.5"
+                  onPress={() => void handleCopyCode(ticket.code)}>
+                  <Text className="font-mono text-[12px] font-bold tracking-[1px] text-white">
+                    {ticket.code}
+                  </Text>
+                  {copied ? (
+                    <Check color="#4ADE80" size={14} style={{ marginLeft: 8 }} />
+                  ) : (
+                    <Copy color="#FBBF24" size={13} style={{ marginLeft: 8 }} />
+                  )}
+                </Pressable>
               </View>
 
               <View className="flex-row items-center justify-between bg-[#141414] px-6 py-4">

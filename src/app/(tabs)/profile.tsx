@@ -10,10 +10,11 @@ import { fetchCurrentUser, getCachedUser, isSignedIn, signOut, type AuthUser } f
 
 export default function ProfileTabScreen() {
   const insets = useSafeAreaInsets();
-  const [user, setUser] = useState<AuthUser | null>(getCachedUser());
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    setUser(getCachedUser());
     if (!isSignedIn()) return;
     setLoading(true);
     void fetchCurrentUser()
