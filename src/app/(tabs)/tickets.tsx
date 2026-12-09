@@ -135,10 +135,19 @@ export default function TicketsTabScreen() {
                     onPress={() => router.push(`/tickets/${ticket.id}`)}>
                     <View className="p-5">
                       <View className="flex-row items-center justify-between">
-                        <View className="rounded-full border border-[#FBBF24]/40 bg-[#FBBF24]/15 px-3 py-1">
-                          <Text className="text-[10px] font-extrabold tracking-[1.5px] text-[#FBBF24]">
-                            {ticket.category_name ?? 'CONCERT PASS'}
-                          </Text>
+                        <View className="flex-row items-center gap-2">
+                          <View className="rounded-full border border-[#FBBF24]/40 bg-[#FBBF24]/15 px-3 py-1">
+                            <Text className="text-[10px] font-extrabold tracking-[1.5px] text-[#FBBF24]">
+                              {ticket.category_name ?? 'CONCERT PASS'}
+                            </Text>
+                          </View>
+                          {ticket.seat_label ? (
+                            <View className="rounded-full bg-[#FBBF24] px-2.5 py-1">
+                              <Text className="font-mono text-[10px] font-black tracking-[1px] text-[#0B0B0B]">
+                                SEAT {ticket.seat_label}
+                              </Text>
+                            </View>
+                          ) : null}
                         </View>
                         <View
                           className={`rounded-full border px-2.5 py-0.5 ${

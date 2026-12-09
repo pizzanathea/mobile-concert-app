@@ -179,7 +179,13 @@ export default function OrdersScreen() {
                     </Text>
                     <Text className="mt-1 text-[12px] text-[#A1A1AA]">
                       {order.items
-                        .map((i) => `${i.category_name ?? 'Ticket'} × ${i.quantity}`)
+                        .map((i) => {
+                          const seatSuffix =
+                            i.seat_labels && i.seat_labels.length > 0
+                              ? ` (${i.seat_labels.join(', ')})`
+                              : '';
+                          return `${i.category_name ?? 'Ticket'} × ${i.quantity}${seatSuffix}`;
+                        })
                         .join(' · ')}
                     </Text>
                     <View className="mt-3.5 flex-row items-center justify-between border-t border-[#262626] pt-3.5">

@@ -19,13 +19,23 @@ import {
 import { createOrder } from '@/services/orders';
 
 export default function CheckoutScreen() {
-  const { eventId, categoryId, quantity } = useLocalSearchParams<{
+  const { eventId, categoryId, quantity, seats } = useLocalSearchParams<{
     eventId: string;
     categoryId: string;
     quantity: string;
+    seats?: string;
   }>();
 
-  const parsedQty = Math.max(1, Number(quantity ?? 1) || 1);
+  const seatLabels = useMemo(
+    () =>
+      (seats ?? '')
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean),
+    [seats]
+  );
+
+  const parsedQty = Math.max(1, seatLabels.length > 0 ? seatLabels.length : (Number(quantity ?? 1) || 1));
   const [event, setEvent] = useState<ApiEvent | null>(null);
   const [category, setCategory] = useState<ApiTicketCategory | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,7 +93,12 @@ export default function CheckoutScreen() {
     setSubmitting(true);
     setErrorMessage(null);
     try {
-      const order = await createOrder(event.id, category.id, parsedQty);
+      const order = await createOrder(
+        event.id,
+        category.id,
+        parsedQty,
+        seatLabels.length > 0 ? seatLabels : undefined
+      );
       router.replace({
         pathname: '/checkout/payment',
         params: { orderId: String(order.id) },
@@ -180,6 +195,16 @@ export default function CheckoutScreen() {
                   </View>
                   <Text className="text-[15px] font-bold text-white">{formatIdr(totalAmount)}</Text>
                 </View>
+                {seatLabels.length > 0 ? (
+                  <View className="mt-3 flex-row flex-wrap items-center gap-1.5 rounded-xl border border-[#FBBF24]/30 bg-[#211B0D] px-3 py-2">
+                    <Text className="text-[10px] font-bold tracking-[1px] text-[#FBBF24]">SEATS:</Text>
+                    {seatLabels.map((seat) => (
+                      <View key={seat} className="rounded-md bg-[#FBBF24] px-2 py-0.5">
+                        <Text className="font-mono text-[10px] font-black text-[#0B0B0B]">{seat}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
                 <View className="mt-4 flex-row items-center justify-between border-t border-dashed border-[#303030] pt-4">
                   <Text className="text-[11px] font-bold tracking-[1.5px] text-[#A1A1AA]">
                     TOTAL PAYMENT

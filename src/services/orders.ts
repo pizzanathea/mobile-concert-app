@@ -6,6 +6,7 @@ export type ApiOrderItem = {
   quantity: number;
   unit_price: string;
   subtotal: string;
+  seat_labels?: string[];
   category_name?: string;
   event_id?: number;
   event_title?: string;
@@ -54,13 +55,21 @@ export type ApiPayment = {
 export async function createOrder(
   eventId: number,
   ticketCategoryId: number,
-  quantity: number
+  quantity: number,
+  seatLabels?: string[]
 ): Promise<ApiOrder> {
+  const item: Record<string, unknown> = {
+    ticket_category_id: ticketCategoryId,
+    quantity,
+  };
+  if (seatLabels && seatLabels.length > 0) {
+    item.seat_labels = seatLabels;
+  }
   const envelope = await apiRequest<ApiOrder>('/orders', {
     method: 'POST',
     body: {
       event_id: eventId,
-      items: [{ ticket_category_id: ticketCategoryId, quantity }],
+      items: [item],
     },
   });
   return envelope.data;

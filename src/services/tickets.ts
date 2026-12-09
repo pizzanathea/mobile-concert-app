@@ -3,6 +3,7 @@ import { ApiError, ApiNetworkError, apiRequest, buildApiUrl, getAuthToken } from
 export type ApiTicket = {
   id: number;
   code: string;
+  seat_label?: string;
   status: 'valid' | 'used' | 'cancelled';
   created_at: string;
   category_name?: string;

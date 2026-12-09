@@ -19,15 +19,18 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SeatMap2D } from '@/components/SeatMap2D';
 import { ApiError, ApiNetworkError } from '@/hooks/services/api';
 import {
   fetchEventCategories,
   fetchEventDetail,
+  fetchEventOccupiedSeats,
   formatEventDate,
   formatIdr,
   formatStartTime,
   getEventImage,
   type ApiEvent,
+  type ApiOccupiedSeats,
   type ApiTicketCategory,
 } from '@/services/events';
 
@@ -35,7 +38,9 @@ export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [event, setEvent] = useState<ApiEvent | null>(null);
   const [categories, setCategories] = useState<ApiTicketCategory[]>([]);
+  const [occupiedByCategory, setOccupiedByCategory] = useState<ApiOccupiedSeats[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
+  const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -49,11 +54,13 @@ export default function EventDetailScreen() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const [detail, cats] = await Promise.all([
+      const [detail, cats, seatsData] = await Promise.all([
         fetchEventDetail(id),
         fetchEventCategories(id),
+        fetchEventOccupiedSeats(id).catch(() => [] as ApiOccupiedSeats[]),
       ]);
       setEvent(detail);
+      setOccupiedByCategory(seatsData);
       const list = cats.length > 0 ? cats : (detail.ticket_categories ?? []);
       setCategories(list);
       setSelectedCategoryId((prev) =>
@@ -81,6 +88,35 @@ export default function EventDetailScreen() {
     [categories, selectedCategoryId]
   );
 
+  const occupiedSeatsForSelected = useMemo(() => {
+    if (selectedCategoryId === null) return [];
+    return occupiedByCategory.find((item) => item.ticket_category_id === selectedCategoryId)?.occupied_seats ?? [];
+  }, [occupiedByCategory, selectedCategoryId]);
+
+  const maxSelectable = Math.min(6, Math.max(1, selectedCategory?.quota ?? 1));
+
+  function handleSelectCategory(catId: number) {
+    setSelectedCategoryId(catId);
+    setSelectedSeats([]);
+    setQuantity(1);
+  }
+
+  function handleToggleSeat(seatLabel: string) {
+    setSelectedSeats((prev) => {
+      if (prev.includes(seatLabel)) {
+        const next = prev.filter((s) => s !== seatLabel);
+        setQuantity(Math.max(1, next.length));
+        return next;
+      }
+      if (prev.length >= maxSelectable) {
+        return prev;
+      }
+      const next = [...prev, seatLabel];
+      setQuantity(next.length);
+      return next;
+    });
+  }
+
   const totalAmount = useMemo(() => {
     if (!selectedCategory) return 0;
     return Number(selectedCategory.price) * quantity;
@@ -101,6 +137,7 @@ export default function EventDetailScreen() {
         eventId: String(event.id),
         categoryId: String(selectedCategory.id),
         quantity: String(quantity),
+        ...(selectedSeats.length > 0 ? { seats: selectedSeats.join(',') } : {}),
       },
     });
   }
@@ -226,6 +263,20 @@ export default function EventDetailScreen() {
               </View>
             ) : null}
 
+            {categories.length > 0 ? (
+              <View className="mt-7">
+                <SeatMap2D
+                  categories={categories}
+                  maxSelectable={maxSelectable}
+                  occupiedSeats={occupiedSeatsForSelected}
+                  onSelectCategory={handleSelectCategory}
+                  onToggleSeat={handleToggleSeat}
+                  selectedCategoryId={selectedCategoryId}
+                  selectedSeats={selectedSeats}
+                />
+              </View>
+            ) : null}
+
             <View className="mt-7">
               <Text className="mb-3 text-[10px] font-bold tracking-[2.5px] text-[#FBBF24]">
                 SELECT TICKET CATEGORY
@@ -248,10 +299,7 @@ export default function EventDetailScreen() {
                             ? 'border-[#FBBF24] bg-[#211B0D]'
                             : 'border-[#282828] bg-[#171717]'
                         }`}
-                        onPress={() => {
-                          setSelectedCategoryId(cat.id);
-                          setQuantity(1);
-                        }}>
+                        onPress={() => handleSelectCategory(cat.id)}>
                         <View className="flex-row items-center justify-between">
                           <View className="flex-row flex-1 items-center pr-3">
                             <View
@@ -284,7 +332,9 @@ export default function EventDetailScreen() {
               <View className="mt-6 flex-row items-center justify-between rounded-2xl border border-[#282828] bg-[#171717] p-4">
                 <View>
                   <Text className="text-[10px] font-bold tracking-[1.5px] text-[#A1A1AA]">
-                    QUANTITY
+                    {selectedSeats.length > 0
+                      ? `QUANTITY (${selectedSeats.length} SEAT${selectedSeats.length > 1 ? 'S' : ''})`
+                      : 'QUANTITY'}
                   </Text>
                   <Text className="mt-1 text-[17px] font-black text-white">
                     {formatIdr(totalAmount)}
@@ -293,14 +343,25 @@ export default function EventDetailScreen() {
                 <View className="flex-row items-center gap-3">
                   <Pressable
                     className="h-9 w-9 items-center justify-center rounded-full border border-[#383838] bg-[#242424]"
-                    onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
+                    onPress={() => {
+                      if (selectedSeats.length > 0) {
+                        const next = selectedSeats.slice(0, -1);
+                        setSelectedSeats(next);
+                        setQuantity(Math.max(1, next.length));
+                      } else {
+                        setQuantity((q) => Math.max(1, q - 1));
+                      }
+                    }}>
                     <Minus color="#FFFFFF" size={16} />
                   </Pressable>
                   <Text className="min-w-[26px] text-center text-[16px] font-black text-white">
                     {quantity}
                   </Text>
                   <Pressable
-                    className="h-9 w-9 items-center justify-center rounded-full border border-[#383838] bg-[#242424]"
+                    disabled={selectedSeats.length > 0}
+                    className={`h-9 w-9 items-center justify-center rounded-full border border-[#383838] bg-[#242424] ${
+                      selectedSeats.length > 0 ? 'opacity-40' : ''
+                    }`}
                     onPress={() =>
                       setQuantity((q) => Math.min(Math.max(1, selectedCategory.quota), q + 1))
                     }>

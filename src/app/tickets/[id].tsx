@@ -96,10 +96,19 @@ export default function TicketDetailScreen() {
               className="overflow-hidden rounded-3xl border border-[#2C2C2C] bg-[#171717]"
               entering={FadeInDown.duration(360)}>
               <View className="items-center bg-[#1C1C1C] px-6 pb-6 pt-7">
-                <View className="rounded-full border border-[#FBBF24]/50 bg-[#FBBF24]/15 px-3.5 py-1">
-                  <Text className="text-[10px] font-extrabold tracking-[2px] text-[#FBBF24]">
-                    {ticket.category_name ?? 'CONCERT PASS'}
-                  </Text>
+                <View className="flex-row items-center gap-2">
+                  <View className="rounded-full border border-[#FBBF24]/50 bg-[#FBBF24]/15 px-3.5 py-1">
+                    <Text className="text-[10px] font-extrabold tracking-[2px] text-[#FBBF24]">
+                      {ticket.category_name ?? 'CONCERT PASS'}
+                    </Text>
+                  </View>
+                  {ticket.seat_label ? (
+                    <View className="rounded-full bg-[#FBBF24] px-3 py-1">
+                      <Text className="font-mono text-[10px] font-black tracking-[1.5px] text-[#0B0B0B]">
+                        SEAT {ticket.seat_label}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
                 <Text className="mt-3 text-center text-[24px] font-black leading-[28px] text-white">
                   {ticket.event?.title ?? 'Concert Ticket'}

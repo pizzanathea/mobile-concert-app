@@ -82,8 +82,20 @@ export async function fetchEventDetail(eventId: string | number): Promise<ApiEve
   return envelope.data;
 }
 
+export type ApiOccupiedSeats = {
+  ticket_category_id: number;
+  occupied_seats: string[];
+};
+
 export async function fetchEventCategories(eventId: string | number): Promise<ApiTicketCategory[]> {
   const envelope = await apiRequest<ApiTicketCategory[]>(`/events/${eventId}/ticket-categories?per_page=50`, {
+    auth: false,
+  });
+  return Array.isArray(envelope.data) ? envelope.data : [];
+}
+
+export async function fetchEventOccupiedSeats(eventId: string | number): Promise<ApiOccupiedSeats[]> {
+  const envelope = await apiRequest<ApiOccupiedSeats[]>(`/events/${eventId}/seats`, {
     auth: false,
   });
   return Array.isArray(envelope.data) ? envelope.data : [];
