@@ -101,6 +101,33 @@ export async function fetchCurrentUser(): Promise<AuthUser> {
   return envelope.data.user;
 }
 
+export async function updateProfile(payload: { name: string; email: string }): Promise<AuthUser> {
+  const envelope = await apiRequest<{ user: AuthUser }>(mePath, {
+    method: 'PATCH',
+    auth: true,
+    body: {
+      name: payload.name,
+      email: payload.email,
+    },
+  });
+  cachedUser = envelope.data.user;
+  return envelope.data.user;
+}
+
+export async function changePassword(payload: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<void> {
+  await apiRequest<{ updated: boolean }>(`${mePath}/password`, {
+    method: 'PUT',
+    auth: true,
+    body: {
+      current_password: payload.currentPassword,
+      new_password: payload.newPassword,
+    },
+  });
+}
+
 export async function requestPasswordReset(payload: PasswordResetPayload): Promise<void> {
   if (!passwordResetPath) {
     throw new AuthIntegrationError(

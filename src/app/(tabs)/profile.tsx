@@ -1,27 +1,136 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowRight, LogOut, Mail, Receipt, Shield, Ticket, User } from 'lucide-react-native';
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  KeyRound,
+  LogOut,
+  Mail,
+  Pencil,
+  Receipt,
+  Shield,
+  Ticket,
+  User,
+} from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fetchCurrentUser, getCachedUser, isSignedIn, signOut, type AuthUser } from '@/services/auth';
+import { ApiError, ApiNetworkError } from '@/hooks/services/api';
+import {
+  changePassword,
+  fetchCurrentUser,
+  getCachedUser,
+  isSignedIn,
+  signOut,
+  updateProfile,
+  type AuthUser,
+} from '@/services/auth';
 
 export default function ProfileTabScreen() {
   const insets = useSafeAreaInsets();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const [editOpen, setEditOpen] = useState(false);
+  const [nameInput, setNameInput] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
+
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+
   useEffect(() => {
-    setUser(getCachedUser());
+    const cached = getCachedUser();
+    setUser(cached);
+    if (cached) {
+      setNameInput(cached.name);
+      setEmailInput(cached.email);
+    }
     if (!isSignedIn()) return;
     setLoading(true);
     void fetchCurrentUser()
-      .then(setUser)
+      .then((fresh) => {
+        setUser(fresh);
+        setNameInput(fresh.name);
+        setEmailInput(fresh.email);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+
+  async function handleSaveProfile() {
+    const cleanName = nameInput.trim();
+    const cleanEmail = emailInput.trim();
+    if (!cleanName || !cleanEmail) {
+      setProfileError('Nama dan email wajib diisi.');
+      return;
+    }
+    setProfileBusy(true);
+    setProfileError(null);
+    setProfileSuccess(null);
+    try {
+      const updated = await updateProfile({ name: cleanName, email: cleanEmail });
+      setUser(updated);
+      setNameInput(updated.name);
+      setEmailInput(updated.email);
+      setProfileSuccess('Profil berhasil diperbarui.');
+    } catch (error) {
+      if (error instanceof ApiNetworkError) {
+        setProfileError('Tidak dapat terhubung ke server backend.');
+      } else if (error instanceof ApiError) {
+        setProfileError(error.message);
+      } else {
+        setProfileError('Gagal memperbarui profil.');
+      }
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  async function handleChangePassword() {
+    if (!currentPassword || !newPassword) {
+      setPasswordError('Password lama dan password baru wajib diisi.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError('Password baru minimal 8 karakter.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Konfirmasi password baru tidak cocok.');
+      return;
+    }
+    setPasswordBusy(true);
+    setPasswordError(null);
+    setPasswordSuccess(null);
+    try {
+      await changePassword({ currentPassword, newPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordSuccess('Password berhasil diganti.');
+    } catch (error) {
+      if (error instanceof ApiNetworkError) {
+        setPasswordError('Tidak dapat terhubung ke server backend.');
+      } else if (error instanceof ApiError) {
+        setPasswordError(error.message);
+      } else {
+        setPasswordError('Gagal mengganti password.');
+      }
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
 
   function handleLogout() {
     signOut();
@@ -39,6 +148,7 @@ export default function ProfileTabScreen() {
           paddingTop: 16,
           paddingBottom: Math.max(insets.bottom + 104, 120),
         }}
+        keyboardShouldPersistTaps="always"
         showsVerticalScrollIndicator={false}>
         <View className="w-full max-w-[640px]">
           <View className="mb-7 flex-row items-center justify-between">
@@ -106,6 +216,191 @@ export default function ProfileTabScreen() {
                 </Pressable>
               </View>
             )}
+
+            {user ? (
+              <View className="mt-5 gap-3">
+                {/* Edit Profile */}
+                <View className="overflow-hidden rounded-2xl border border-[#282828] bg-[#171717]">
+                  <Pressable
+                    className="flex-row items-center p-4"
+                    onPress={() => {
+                      setEditOpen((v) => !v);
+                      setProfileError(null);
+                      setProfileSuccess(null);
+                    }}>
+                    <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#242424]">
+                      <Pencil color="#FBBF24" size={17} />
+                    </View>
+                    <View className="ml-3.5 flex-1">
+                      <Text className="text-[14px] font-bold text-white">Edit Profile</Text>
+                      <Text className="text-[11px] text-[#A1A1AA]">Ubah nama lengkap &amp; email</Text>
+                    </View>
+                    {editOpen ? (
+                      <ChevronUp color="#FBBF24" size={18} />
+                    ) : (
+                      <ChevronDown color="#71717A" size={18} />
+                    )}
+                  </Pressable>
+
+                  {editOpen ? (
+                    <View className="gap-3 border-t border-[#262626] p-4">
+                      {profileError ? (
+                        <View className="rounded-xl border border-[#7F1D1D] bg-[#241111] p-3">
+                          <Text className="text-[12px] text-[#FCA5A5]">{profileError}</Text>
+                        </View>
+                      ) : null}
+                      {profileSuccess ? (
+                        <View className="rounded-xl border border-[#14532D] bg-[#0F2418] p-3">
+                          <Text className="text-[12px] text-[#86EFAC]">{profileSuccess}</Text>
+                        </View>
+                      ) : null}
+
+                      <View>
+                        <Text className="mb-1.5 text-[10px] font-bold tracking-[1.5px] text-[#A1A1AA]">
+                          FULL NAME
+                        </Text>
+                        <TextInput
+                          className="h-12 rounded-xl border border-[#303030] bg-[#101010] px-3.5 text-[14px] text-white"
+                          onChangeText={setNameInput}
+                          placeholder="Full name"
+                          placeholderTextColor="#71717A"
+                          value={nameInput}
+                        />
+                      </View>
+
+                      <View>
+                        <Text className="mb-1.5 text-[10px] font-bold tracking-[1.5px] text-[#A1A1AA]">
+                          EMAIL ADDRESS
+                        </Text>
+                        <TextInput
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          className="h-12 rounded-xl border border-[#303030] bg-[#101010] px-3.5 text-[14px] text-white"
+                          keyboardType="email-address"
+                          onChangeText={setEmailInput}
+                          placeholder="you@example.com"
+                          placeholderTextColor="#71717A"
+                          value={emailInput}
+                        />
+                      </View>
+
+                      <Pressable
+                        disabled={profileBusy}
+                        className="mt-1 h-12 items-center justify-center rounded-xl bg-[#FBBF24]"
+                        onPress={() => void handleSaveProfile()}>
+                        {profileBusy ? (
+                          <ActivityIndicator color="#0B0B0B" />
+                        ) : (
+                          <Text className="text-[12px] font-extrabold tracking-[1px] text-[#0B0B0B]">
+                            SAVE CHANGES
+                          </Text>
+                        )}
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
+
+                {/* Change Password */}
+                <View className="overflow-hidden rounded-2xl border border-[#282828] bg-[#171717]">
+                  <Pressable
+                    className="flex-row items-center p-4"
+                    onPress={() => {
+                      setPasswordOpen((v) => !v);
+                      setPasswordError(null);
+                      setPasswordSuccess(null);
+                    }}>
+                    <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#242424]">
+                      <KeyRound color="#FBBF24" size={17} />
+                    </View>
+                    <View className="ml-3.5 flex-1">
+                      <Text className="text-[14px] font-bold text-white">Change Password</Text>
+                      <Text className="text-[11px] text-[#A1A1AA]">Perbarui kata sandi akun</Text>
+                    </View>
+                    {passwordOpen ? (
+                      <ChevronUp color="#FBBF24" size={18} />
+                    ) : (
+                      <ChevronDown color="#71717A" size={18} />
+                    )}
+                  </Pressable>
+
+                  {passwordOpen ? (
+                    <View className="gap-3 border-t border-[#262626] p-4">
+                      {passwordError ? (
+                        <View className="rounded-xl border border-[#7F1D1D] bg-[#241111] p-3">
+                          <Text className="text-[12px] text-[#FCA5A5]">{passwordError}</Text>
+                        </View>
+                      ) : null}
+                      {passwordSuccess ? (
+                        <View className="rounded-xl border border-[#14532D] bg-[#0F2418] p-3">
+                          <Text className="text-[12px] text-[#86EFAC]">{passwordSuccess}</Text>
+                        </View>
+                      ) : null}
+
+                      <View>
+                        <Text className="mb-1.5 text-[10px] font-bold tracking-[1.5px] text-[#A1A1AA]">
+                          CURRENT PASSWORD
+                        </Text>
+                        <TextInput
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          className="h-12 rounded-xl border border-[#303030] bg-[#101010] px-3.5 text-[14px] text-white"
+                          onChangeText={setCurrentPassword}
+                          placeholder="••••••••"
+                          placeholderTextColor="#71717A"
+                          secureTextEntry
+                          value={currentPassword}
+                        />
+                      </View>
+
+                      <View>
+                        <Text className="mb-1.5 text-[10px] font-bold tracking-[1.5px] text-[#A1A1AA]">
+                          NEW PASSWORD
+                        </Text>
+                        <TextInput
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          className="h-12 rounded-xl border border-[#303030] bg-[#101010] px-3.5 text-[14px] text-white"
+                          onChangeText={setNewPassword}
+                          placeholder="Min. 8 karakter"
+                          placeholderTextColor="#71717A"
+                          secureTextEntry
+                          value={newPassword}
+                        />
+                      </View>
+
+                      <View>
+                        <Text className="mb-1.5 text-[10px] font-bold tracking-[1.5px] text-[#A1A1AA]">
+                          CONFIRM NEW PASSWORD
+                        </Text>
+                        <TextInput
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          className="h-12 rounded-xl border border-[#303030] bg-[#101010] px-3.5 text-[14px] text-white"
+                          onChangeText={setConfirmPassword}
+                          placeholder="Ulangi password baru"
+                          placeholderTextColor="#71717A"
+                          secureTextEntry
+                          value={confirmPassword}
+                        />
+                      </View>
+
+                      <Pressable
+                        disabled={passwordBusy}
+                        className="mt-1 h-12 items-center justify-center rounded-xl bg-[#FBBF24]"
+                        onPress={() => void handleChangePassword()}>
+                        {passwordBusy ? (
+                          <ActivityIndicator color="#0B0B0B" />
+                        ) : (
+                          <Text className="text-[12px] font-extrabold tracking-[1px] text-[#0B0B0B]">
+                            UPDATE PASSWORD
+                          </Text>
+                        )}
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
 
             <View className="mt-5 gap-3">
               <Pressable
