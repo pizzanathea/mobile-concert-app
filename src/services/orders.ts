@@ -37,19 +37,26 @@ export type ApiPaymentMethods = {
   qris: {
     available: boolean;
   };
+  midtrans?: {
+    available: boolean;
+    client_key: string;
+    is_production: boolean;
+  };
 };
 
 export type ApiPayment = {
   id: number;
   order_id: number;
-  method: 'bank_transfer' | 'qris';
+  method: 'bank_transfer' | 'qris' | 'midtrans';
   amount: string;
   status: 'pending' | 'pending_verification' | 'verified' | 'rejected';
   rejection_reason: string | null;
-  verified_by: number | null;
-  verified_at: string | null;
+  provider_reference?: string | null;
+  snap_redirect_url?: string | null;
+  verified_by?: number | null;
+  verified_at?: string | null;
   created_at: string;
-  updated_at: string;
+  updated_at?: string;
 };
 
 export async function createOrder(
@@ -92,11 +99,18 @@ export async function fetchPaymentMethods(): Promise<ApiPaymentMethods> {
 
 export async function initiatePayment(
   orderId: string | number,
-  method: 'bank_transfer' | 'qris'
+  method: 'bank_transfer' | 'qris' | 'midtrans'
 ): Promise<ApiPayment> {
   const envelope = await apiRequest<ApiPayment>(`/orders/${orderId}/payment`, {
     method: 'POST',
     body: { method },
+  });
+  return envelope.data;
+}
+
+export async function syncMidtransPayment(orderId: string | number): Promise<ApiPayment> {
+  const envelope = await apiRequest<ApiPayment>(`/orders/${orderId}/payment/sync`, {
+    method: 'POST',
   });
   return envelope.data;
 }

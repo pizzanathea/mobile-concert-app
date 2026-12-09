@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as WebBrowser from 'expo-web-browser';
 import {
   ArrowLeft,
   Building2,
@@ -10,8 +11,11 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  CreditCard,
+  ExternalLink,
   ImagePlus,
   QrCode,
+  RefreshCw,
   Timer,
   XCircle,
 } from 'lucide-react-native';
@@ -28,6 +32,7 @@ import {
   fetchPaymentMethods,
   fetchPaymentQrDataUri,
   initiatePayment,
+  syncMidtransPayment,
   uploadPaymentProof,
   type ApiOrder,
   type ApiPayment,
@@ -61,7 +66,7 @@ export default function PaymentScreen() {
   const [selectedFile, setSelectedFile] = useState<ProofFileInput | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [selectedMethod, setSelectedMethod] = useState<'qris' | 'bank_transfer'>('qris');
+  const [selectedMethod, setSelectedMethod] = useState<'midtrans' | 'qris' | 'bank_transfer'>('midtrans');
   const [qrisQrUri, setQrisQrUri] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<'order' | 'account' | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
@@ -84,7 +89,10 @@ export default function PaymentScreen() {
       try {
         const existingPayment = await fetchOrderPayment(orderId);
         setPayment(existingPayment);
-        if (existingPayment.method === 'qris') {
+        if (existingPayment.method === 'midtrans') {
+          setSelectedMethod('midtrans');
+          setQrisQrUri(null);
+        } else if (existingPayment.method === 'qris') {
           setSelectedMethod('qris');
           fetchPaymentQrDataUri(orderId).then(setQrisQrUri).catch(() => setQrisQrUri(null));
         } else {
@@ -97,6 +105,7 @@ export default function PaymentScreen() {
         }
         setPayment(null);
         setQrisQrUri(null);
+        setSelectedMethod(methodsData.midtrans?.available ? 'midtrans' : 'qris');
       }
     } catch (error) {
       if (error instanceof ApiNetworkError) {
@@ -128,6 +137,38 @@ export default function PaymentScreen() {
     setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
   }
 
+  async function handleSyncMidtrans() {
+    if (!orderId) return;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const updated = await syncMidtransPayment(orderId);
+      setPayment(updated);
+      if (updated.status === 'verified') {
+        const refreshedOrder = await fetchOrderDetail(orderId).catch(() => null);
+        if (refreshedOrder) setOrder(refreshedOrder);
+        setSuccessMessage('Pembayaran Midtrans berhasil dikonfirmasi! E-Ticket kamu sudah terbit.');
+      } else if (updated.status === 'rejected') {
+        setErrorMessage(`Pembayaran dibatalkan/kedaluwarsa (${updated.rejection_reason ?? 'rejected'}). Kamu bisa ulangi pembayaran.`);
+      } else {
+        setSuccessMessage('Pembayaran masih menunggu penyelesaian di Midtrans.');
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof ApiError ? error.message : 'Gagal mengecek status Midtrans.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openMidtransSnap(url: string) {
+    if (Platform.OS === 'web') {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    await WebBrowser.openBrowserAsync(url);
+    await handleSyncMidtrans();
+  }
+
   async function handleInitiatePayment() {
     if (!orderId) return;
     setBusy(true);
@@ -136,7 +177,15 @@ export default function PaymentScreen() {
     try {
       const created = await initiatePayment(orderId, selectedMethod);
       setPayment(created);
-      if (selectedMethod === 'qris') {
+      if (selectedMethod === 'midtrans') {
+        setQrisQrUri(null);
+        setSuccessMessage('Halaman pembayaran Midtrans Snap siap! Selesaikan pembayaran lalu tekan Cek Status.');
+        if (created.snap_redirect_url) {
+          setBusy(false);
+          await openMidtransSnap(created.snap_redirect_url);
+          return;
+        }
+      } else if (selectedMethod === 'qris') {
         const qr = await fetchPaymentQrDataUri(orderId);
         setQrisQrUri(qr);
         setSuccessMessage('QRIS generated. Scan the QR code and upload your payment proof below.');
@@ -324,89 +373,111 @@ export default function PaymentScreen() {
                 ) : null}
               </View>
 
-              <View className="rounded-2xl border border-[#282828] bg-[#171717] p-5">
-                <View className="flex-row items-center">
-                  <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#FBBF24]/15">
-                    <Building2 color="#FBBF24" size={18} />
-                  </View>
-                  <Text className="ml-3 text-[14px] font-bold text-white">BANK TRANSFER</Text>
-                </View>
-                {methods?.bank_transfer.available ? (
-                  <View className="mt-4 flex-row items-center justify-between rounded-xl border border-[#262626] bg-[#121212] p-3.5">
-                    <View className="flex-1 pr-3">
-                      <Text className="text-[13px] font-bold text-white">
-                        {methods.bank_transfer.bank_name}
-                      </Text>
-                      <Text className="mt-0.5 font-mono text-[16px] font-black text-[#FBBF24]">
-                        {methods.bank_transfer.account_number}
-                      </Text>
-                      <Text className="mt-0.5 text-[12px] text-[#A1A1AA]">
-                        a.n. {methods.bank_transfer.account_holder}
-                      </Text>
+              {!methods?.midtrans?.available &&
+              (selectedMethod === 'bank_transfer' || payment?.method === 'bank_transfer') ? (
+                <View className="rounded-2xl border border-[#282828] bg-[#171717] p-5">
+                  <View className="flex-row items-center">
+                    <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#FBBF24]/15">
+                      <Building2 color="#FBBF24" size={18} />
                     </View>
-                    <Pressable
-                      className="flex-row items-center rounded-xl border border-[#383838] bg-[#1C1C1C] px-3 py-2"
-                      onPress={() => void handleCopy(methods.bank_transfer.account_number, 'account')}>
-                      {copiedKey === 'account' ? (
-                        <>
-                          <Check color="#4ADE80" size={13} />
-                          <Text className="ml-1 text-[10px] font-bold text-[#4ADE80]">COPIED</Text>
-                        </>
-                      ) : (
-                        <>
-                          <Copy color="#FBBF24" size={13} />
-                          <Text className="ml-1 text-[10px] font-bold text-white">COPY</Text>
-                        </>
-                      )}
-                    </Pressable>
+                    <Text className="ml-3 text-[14px] font-bold text-white">BANK TRANSFER</Text>
                   </View>
-                ) : (
-                  <Text className="mt-3 text-[12px] leading-[18px] text-[#A1A1AA]">
-                    Bank account details are not configured in backend .env yet, but transfer initiation is enabled.
-                  </Text>
-                )}
-              </View>
+                  {methods?.bank_transfer.available ? (
+                    <View className="mt-4 flex-row items-center justify-between rounded-xl border border-[#262626] bg-[#121212] p-3.5">
+                      <View className="flex-1 pr-3">
+                        <Text className="text-[13px] font-bold text-white">
+                          {methods.bank_transfer.bank_name}
+                        </Text>
+                        <Text className="mt-0.5 font-mono text-[16px] font-black text-[#FBBF24]">
+                          {methods.bank_transfer.account_number}
+                        </Text>
+                        <Text className="mt-0.5 text-[12px] text-[#A1A1AA]">
+                          a.n. {methods.bank_transfer.account_holder}
+                        </Text>
+                      </View>
+                      <Pressable
+                        className="flex-row items-center rounded-xl border border-[#383838] bg-[#1C1C1C] px-3 py-2"
+                        onPress={() => void handleCopy(methods.bank_transfer.account_number, 'account')}>
+                        {copiedKey === 'account' ? (
+                          <>
+                            <Check color="#4ADE80" size={13} />
+                            <Text className="ml-1 text-[10px] font-bold text-[#4ADE80]">COPIED</Text>
+                          </>
+                        ) : (
+                          <>
+                            <Copy color="#FBBF24" size={13} />
+                            <Text className="ml-1 text-[10px] font-bold text-white">COPY</Text>
+                          </>
+                        )}
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <Text className="mt-3 text-[12px] leading-[18px] text-[#A1A1AA]">
+                      Bank account details are not configured in backend .env yet, but transfer initiation is enabled.
+                    </Text>
+                  )}
+                </View>
+              ) : null}
 
               {!payment || payment.status === 'rejected' ? (
                 <View className="gap-4 rounded-2xl border border-[#282828] bg-[#171717] p-5">
                   <Text className="text-[10px] font-bold tracking-[2px] text-[#FBBF24]">
                     CHOOSE PAYMENT METHOD
                   </Text>
-                  <View className="flex-row gap-3">
-                    <Pressable
-                      className={`flex-1 items-center rounded-xl border p-3.5 ${
-                        selectedMethod === 'qris'
-                          ? 'border-[#FBBF24] bg-[#211B0D]'
-                          : 'border-[#303030] bg-[#121212]'
-                      }`}
-                      onPress={() => setSelectedMethod('qris')}>
-                      <QrCode color={selectedMethod === 'qris' ? '#FBBF24' : '#A1A1AA'} size={20} />
-                      <Text
-                        className={`mt-2 text-[12px] font-extrabold ${
-                          selectedMethod === 'qris' ? 'text-[#FBBF24]' : 'text-white'
-                        }`}>
-                        QRIS
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      className={`flex-1 items-center rounded-xl border p-3.5 ${
-                        selectedMethod === 'bank_transfer'
-                          ? 'border-[#FBBF24] bg-[#211B0D]'
-                          : 'border-[#303030] bg-[#121212]'
-                      }`}
-                      onPress={() => setSelectedMethod('bank_transfer')}>
-                      <Building2
-                        color={selectedMethod === 'bank_transfer' ? '#FBBF24' : '#A1A1AA'}
-                        size={20}
-                      />
-                      <Text
-                        className={`mt-2 text-[12px] font-extrabold ${
-                          selectedMethod === 'bank_transfer' ? 'text-[#FBBF24]' : 'text-white'
-                        }`}>
-                        BANK TRANSFER
-                      </Text>
-                    </Pressable>
-                  </View>
+                  {methods?.midtrans?.available ? (
+                    <View className="flex-row items-center justify-between rounded-xl border border-[#FBBF24] bg-[#211B0D] p-4">
+                      <View className="flex-row flex-1 items-center">
+                        <CreditCard color="#FBBF24" size={20} />
+                        <View className="ml-3 flex-1">
+                          <Text className="text-[13px] font-extrabold text-[#FBBF24]">
+                            MIDTRANS PAYMENT
+                          </Text>
+                          <Text className="mt-0.5 text-[11px] text-[#A1A1AA]">
+                            QRIS, GoPay, Virtual Account (BCA/BRI/BNI/Mandiri), E-Wallet — otomatis lunas
+                          </Text>
+                        </View>
+                      </View>
+                      <View className="rounded-full bg-[#FBBF24]/20 px-2.5 py-0.5">
+                        <Text className="text-[9px] font-extrabold text-[#FBBF24]">INSTAN</Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <View className="flex-row gap-3">
+                      <Pressable
+                        className={`flex-1 items-center rounded-xl border p-3.5 ${
+                          selectedMethod === 'qris'
+                            ? 'border-[#FBBF24] bg-[#211B0D]'
+                            : 'border-[#303030] bg-[#121212]'
+                        }`}
+                        onPress={() => setSelectedMethod('qris')}>
+                        <QrCode color={selectedMethod === 'qris' ? '#FBBF24' : '#A1A1AA'} size={20} />
+                        <Text
+                          className={`mt-2 text-[12px] font-extrabold ${
+                            selectedMethod === 'qris' ? 'text-[#FBBF24]' : 'text-white'
+                          }`}>
+                          QRIS MANUAL
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        className={`flex-1 items-center rounded-xl border p-3.5 ${
+                          selectedMethod === 'bank_transfer'
+                            ? 'border-[#FBBF24] bg-[#211B0D]'
+                            : 'border-[#303030] bg-[#121212]'
+                        }`}
+                        onPress={() => setSelectedMethod('bank_transfer')}>
+                        <Building2
+                          color={selectedMethod === 'bank_transfer' ? '#FBBF24' : '#A1A1AA'}
+                          size={20}
+                        />
+                        <Text
+                          className={`mt-2 text-[12px] font-extrabold ${
+                            selectedMethod === 'bank_transfer' ? 'text-[#FBBF24]' : 'text-white'
+                          }`}>
+                          BANK TRANSFER
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )}
 
                   {payment?.status === 'rejected' ? (
                     <View className="flex-row items-start rounded-xl border border-[#7F1D1D] bg-[#241111] p-3">
@@ -423,18 +494,24 @@ export default function PaymentScreen() {
                       busy || countdown?.expired ? 'bg-[#2A2A2A]' : 'bg-[#FBBF24]'
                     }`}
                     onPress={() => void handleInitiatePayment()}>
-                    <Text
-                      className={`text-[12px] font-extrabold tracking-[1px] ${
-                        busy || countdown?.expired ? 'text-[#71717A]' : 'text-[#0B0B0B]'
-                      }`}>
-                      {selectedMethod === 'qris'
-                        ? payment?.status === 'rejected'
-                          ? 'GENERATE NEW QRIS'
-                          : 'PAY WITH QRIS'
-                        : payment?.status === 'rejected'
-                          ? 'RE-INITIATE BANK TRANSFER'
-                          : 'PAY WITH BANK TRANSFER'}
-                    </Text>
+                    {busy ? (
+                      <ActivityIndicator color="#0B0B0B" />
+                    ) : (
+                      <Text
+                        className={`text-[12px] font-extrabold tracking-[1px] ${
+                          busy || countdown?.expired ? 'text-[#71717A]' : 'text-[#0B0B0B]'
+                        }`}>
+                        {selectedMethod === 'midtrans'
+                          ? 'PAY NOW WITH MIDTRANS'
+                          : selectedMethod === 'qris'
+                            ? payment?.status === 'rejected'
+                              ? 'GENERATE NEW QRIS'
+                              : 'PAY WITH QRIS'
+                            : payment?.status === 'rejected'
+                              ? 'RE-INITIATE BANK TRANSFER'
+                              : 'PAY WITH BANK TRANSFER'}
+                      </Text>
+                    )}
                   </Pressable>
                 </View>
               ) : (
@@ -476,7 +553,48 @@ export default function PaymentScreen() {
                     </View>
                   ) : null}
 
-                  {payment.status !== 'verified' ? (
+                  {payment.method === 'midtrans' && payment.status !== 'verified' ? (
+                    <View className="gap-3 rounded-2xl border border-[#262626] bg-[#121212] p-4">
+                      <Text className="text-[11px] font-bold tracking-[1.5px] text-[#FBBF24]">
+                        MIDTRANS SNAP CHECKOUT
+                      </Text>
+                      <Text className="text-[12px] leading-[18px] text-[#A1A1AA]">
+                        Selesaikan pembayaran di halaman Midtrans. Setelah selesai, tekan tombol Cek Status di bawah untuk menerbitkan E-Ticket secara otomatis.
+                      </Text>
+                      {payment.provider_reference ? (
+                        <Text className="font-mono text-[11px] text-[#71717A]">
+                          Ref: {payment.provider_reference}
+                        </Text>
+                      ) : null}
+                      {payment.snap_redirect_url ? (
+                        <Pressable
+                          className="h-[48px] flex-row items-center justify-center rounded-xl bg-[#FBBF24]"
+                          onPress={() => void openMidtransSnap(payment.snap_redirect_url!)}>
+                          <ExternalLink color="#0B0B0B" size={16} />
+                          <Text className="ml-2 text-[12px] font-extrabold tracking-[1px] text-[#0B0B0B]">
+                            OPEN MIDTRANS PAYMENT PAGE
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                      <Pressable
+                        disabled={busy}
+                        className="h-[46px] flex-row items-center justify-center rounded-xl border border-[#FBBF24]/50 bg-[#211B0D]"
+                        onPress={() => void handleSyncMidtrans()}>
+                        {busy ? (
+                          <ActivityIndicator color="#FBBF24" />
+                        ) : (
+                          <>
+                            <RefreshCw color="#FBBF24" size={15} />
+                            <Text className="ml-2 text-[12px] font-extrabold tracking-[0.8px] text-[#FBBF24]">
+                              CHECK PAYMENT STATUS
+                            </Text>
+                          </>
+                        )}
+                      </Pressable>
+                    </View>
+                  ) : null}
+
+                  {payment.status !== 'verified' && payment.method !== 'midtrans' ? (
                     <>
                       <Pressable
                         className="h-[48px] flex-row items-center justify-center rounded-xl border border-dashed border-[#404040] bg-[#121212]"
