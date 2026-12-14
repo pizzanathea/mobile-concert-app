@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
   ArrowLeft,
+  ArrowUpRight,
   CalendarDays,
   Check,
   Clock,
@@ -15,7 +16,7 @@ import {
   Ticket,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -28,6 +29,7 @@ import {
   formatEventDate,
   formatIdr,
   formatStartTime,
+  getArtistPhoto,
   getEventImage,
   type ApiEvent,
   type ApiOccupiedSeats,
@@ -248,17 +250,63 @@ export default function EventDetailScreen() {
                 <Text className="mb-3 text-[10px] font-bold tracking-[2.5px] text-[#FBBF24]">
                   LINEUP ARTISTS
                 </Text>
-                <View className="flex-row flex-wrap gap-2">
-                  {event.artists.map((artist) => (
-                    <View
-                      key={artist.id}
-                      className="flex-row items-center rounded-full border border-[#303030] bg-[#171717] px-3.5 py-2">
-                      <Music2 color="#FBBF24" size={13} />
-                      <Text className="ml-2 text-[12px] font-semibold text-white">
-                        {artist.name}
-                      </Text>
-                    </View>
-                  ))}
+                <View className="gap-2.5">
+                  {event.artists.map((artist) => {
+                    const photoUri = getArtistPhoto(artist.photo);
+                    const meta = [artist.genre, artist.origin].filter(Boolean).join(' · ');
+                    return (
+                      <View
+                        key={artist.id}
+                        className="flex-row items-center rounded-xl border border-[#282828] bg-[#171717] p-3">
+                        <View className="h-12 w-12 items-center justify-center overflow-hidden rounded-lg border border-[#303030] bg-[#0B0B0B]">
+                          {photoUri ? (
+                            <Image
+                              contentFit="cover"
+                              source={{ uri: photoUri }}
+                              style={{ width: '100%', height: '100%' }}
+                            />
+                          ) : (
+                            <Music2 color="#FBBF24" size={16} />
+                          )}
+                        </View>
+                        <View className="ml-3 flex-1">
+                          <Text className="text-[14px] font-bold text-white">{artist.name}</Text>
+                          {meta ? (
+                            <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-[1px] text-[#FBBF24]">
+                              {meta}
+                            </Text>
+                          ) : null}
+                          {artist.description ? (
+                            <Text
+                              className="mt-1 text-[11px] leading-[16px] text-[#A1A1AA]"
+                              numberOfLines={2}>
+                              {artist.description}
+                            </Text>
+                          ) : null}
+                          {artist.instagram_url || artist.spotify_url ? (
+                            <View className="mt-1.5 flex-row gap-3">
+                              {artist.instagram_url ? (
+                                <Pressable
+                                  className="flex-row items-center"
+                                  onPress={() => void Linking.openURL(artist.instagram_url!)}>
+                                  <Text className="text-[10px] font-bold text-[#E4E4E7]">Instagram</Text>
+                                  <ArrowUpRight color="#FBBF24" size={11} />
+                                </Pressable>
+                              ) : null}
+                              {artist.spotify_url ? (
+                                <Pressable
+                                  className="flex-row items-center"
+                                  onPress={() => void Linking.openURL(artist.spotify_url!)}>
+                                  <Text className="text-[10px] font-bold text-[#E4E4E7]">Spotify</Text>
+                                  <ArrowUpRight color="#34D399" size={11} />
+                                </Pressable>
+                              ) : null}
+                            </View>
+                          ) : null}
+                        </View>
+                      </View>
+                    );
+                  })}
                 </View>
               </View>
             ) : null}

@@ -1,10 +1,14 @@
-import { apiRequest } from '@/hooks/services/api';
+import { apiRequest, resolveMediaUrl } from '@/hooks/services/api';
 
 export type ApiArtist = {
   id: number;
   name: string;
   description?: string | null;
   photo?: string | null;
+  genre?: string | null;
+  origin?: string | null;
+  instagram_url?: string | null;
+  spotify_url?: string | null;
 };
 
 export type ApiTicketCategory = {
@@ -65,10 +69,11 @@ export function formatStartTime(isoTime?: string | null): string | null {
 }
 
 export function getEventImage(image?: string | null): string {
-  if (image && /^https?:\/\//i.test(image.trim())) {
-    return image.trim();
-  }
-  return FALLBACK_IMAGE;
+  return resolveMediaUrl(image) ?? FALLBACK_IMAGE;
+}
+
+export function getArtistPhoto(photo?: string | null): string | null {
+  return resolveMediaUrl(photo);
 }
 
 export async function fetchEvents(search?: string): Promise<ApiEvent[]> {

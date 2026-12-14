@@ -137,6 +137,21 @@ export function buildApiUrl(path: string): string {
   return `${getApiBaseUrl()}${normalizedPath}`;
 }
 
+export function resolveMediaUrl(raw?: string | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/api/v1/media/')) {
+    try {
+      const origin = new URL(getApiBaseUrl()).origin;
+      return `${origin}${trimmed}`;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
