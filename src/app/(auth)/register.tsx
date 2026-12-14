@@ -6,6 +6,7 @@ import { AuthCheckbox } from '@/components/auth/AuthCheckbox';
 import { AuthFooter } from '@/components/auth/AuthFooter';
 import { AuthInput, type AuthInputRef } from '@/components/auth/AuthInput';
 import { AuthScreen } from '@/components/auth/AuthScreen';
+import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
 import { PasswordInput } from '@/components/auth/PasswordInput';
 import { PrimaryButton } from '@/components/auth/PrimaryButton';
 import { getEmailError } from '@/components/auth/validation';
@@ -170,8 +171,10 @@ export default function RegisterScreen() {
           <PrimaryButton
             title="CREATE ACCOUNT"
             onPress={() => void onSubmit()}
-            disabled={!isValid}
             loading={isSubmitting}
+          />
+          <GoogleAuthButton
+            onError={(message) => setFeedback({ type: 'error', message })}
           />
           {feedback ? (
             <Text

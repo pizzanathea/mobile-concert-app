@@ -77,6 +77,19 @@ export async function signIn(payload: LoginPayload): Promise<AuthUser> {
   return envelope.data.user;
 }
 
+export async function signInWithGoogle(firebaseToken: string): Promise<AuthUser> {
+  const envelope = await apiRequest<AuthSessionData>('/auth/google', {
+    method: 'POST',
+    auth: false,
+    body: {
+      firebase_token: firebaseToken,
+    },
+  });
+  setAuthToken(envelope.data.access_token);
+  cachedUser = envelope.data.user;
+  return envelope.data.user;
+}
+
 export async function register(payload: RegisterPayload): Promise<AuthUser> {
   const envelope = await apiRequest<AuthSessionData>(registerPath, {
     method: 'POST',

@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 export type ApiEnvelope<T> = {
@@ -75,6 +76,25 @@ export function setAuthToken(token: string | null): void {
   writeWebStorage(token);
 }
 
+function getExpoHostIp(): string | null {
+  const hostUri =
+    Constants.expoConfig?.hostUri ??
+    (Constants as unknown as { manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } } })
+      .manifest2?.extra?.expoGo?.debuggerHost;
+  if (!hostUri) return null;
+  const host = hostUri.split(':')[0]?.trim();
+  if (!host || host === 'localhost' || host === '127.0.0.1') return null;
+  return host;
+}
+
+function isPrivateIpv4(hostname: string): boolean {
+  return (
+    /^192\.168\.\d+\.\d+$/.test(hostname) ||
+    /^10\.\d+\.\d+\.\d+$/.test(hostname) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+$/.test(hostname)
+  );
+}
+
 export function getApiBaseUrl(): string {
   const baseUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (!baseUrl) {
@@ -83,8 +103,31 @@ export function getApiBaseUrl(): string {
     );
   }
   const normalized = baseUrl.replace(/\/+$/, '');
-  if (Platform.OS === 'web') {
-    return normalized.replace('://10.0.2.2:', '://localhost:');
+  try {
+    const parsed = new URL(normalized);
+    if (Platform.OS === 'web') {
+      if (parsed.hostname === '10.0.2.2' || isPrivateIpv4(parsed.hostname)) {
+        const webHost =
+          typeof window !== 'undefined' && window.location?.hostname
+            ? window.location.hostname
+            : 'localhost';
+        parsed.hostname = webHost;
+        return parsed.toString().replace(/\/+$/, '');
+      }
+      return normalized;
+    }
+
+    // In Expo Go on a physical phone, auto-sync LAN IP with the active Metro host
+    // so changing Wi-Fi / DHCP never breaks API connectivity.
+    if (isPrivateIpv4(parsed.hostname) || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+      const metroHost = getExpoHostIp();
+      if (metroHost) {
+        parsed.hostname = metroHost;
+        return parsed.toString().replace(/\/+$/, '');
+      }
+    }
+  } catch {
+    // Fallback to raw normalized string if URL parsing fails.
   }
   return normalized;
 }
