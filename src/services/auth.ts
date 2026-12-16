@@ -39,7 +39,8 @@ export type AuthSessionData = {
 const loginPath = process.env.EXPO_PUBLIC_AUTH_LOGIN_PATH || '/auth/login';
 const registerPath = process.env.EXPO_PUBLIC_AUTH_REGISTER_PATH || '/auth/register';
 const mePath = process.env.EXPO_PUBLIC_AUTH_ME_PATH || '/auth/me';
-const passwordResetPath = process.env.EXPO_PUBLIC_AUTH_PASSWORD_RESET_PATH;
+const forgotPasswordPath = process.env.EXPO_PUBLIC_AUTH_PASSWORD_RESET_PATH || '/auth/forgot-password';
+const resetPasswordPath = '/auth/reset-password';
 
 let cachedUser: AuthUser | null = null;
 
@@ -141,16 +142,34 @@ export async function changePassword(payload: {
   });
 }
 
-export async function requestPasswordReset(payload: PasswordResetPayload): Promise<void> {
-  if (!passwordResetPath) {
-    throw new AuthIntegrationError(
-      'Password reset is not available on the current backend API.'
-    );
-  }
-  await apiRequest<unknown>(passwordResetPath, {
+export type PasswordResetResponse = {
+  sent: boolean;
+  expires_in_minutes: number;
+  dev_reset_code?: string;
+};
+
+export async function requestPasswordReset(payload: PasswordResetPayload): Promise<PasswordResetResponse> {
+  const envelope = await apiRequest<PasswordResetResponse>(forgotPasswordPath, {
     method: 'POST',
     auth: false,
-    body: payload,
+    body: { email: payload.email },
+  });
+  return envelope.data;
+}
+
+export async function confirmPasswordReset(payload: {
+  email: string;
+  code: string;
+  newPassword: string;
+}): Promise<void> {
+  await apiRequest<{ reset: boolean }>(resetPasswordPath, {
+    method: 'POST',
+    auth: false,
+    body: {
+      email: payload.email,
+      code: payload.code,
+      new_password: payload.newPassword,
+    },
   });
 }
 

@@ -18,6 +18,13 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getCachedUser, isSignedIn, type AuthUser } from '@/services/auth';
+import {
+  estimateReadMinutes,
+  fetchArticles,
+  formatArticleDate,
+  getArticleCover,
+  type ApiArticle,
+} from '@/services/articles';
 import { fetchEvents, formatEventDate, formatIdr, getEventImage, type ApiEvent } from '@/services/events';
 import { fetchOrders } from '@/services/orders';
 import { fetchTickets } from '@/services/tickets';
@@ -34,6 +41,7 @@ export default function HomeTabScreen() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [events, setEvents] = useState<ApiEvent[]>([]);
+  const [articles, setArticles] = useState<ApiArticle[]>([]);
   const [ticketCount, setTicketCount] = useState<number>(0);
   const [orderCount, setOrderCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
@@ -46,8 +54,9 @@ export default function HomeTabScreen() {
     setSignedIn(hasSession);
     setUser(getCachedUser());
     try {
-      const list = await fetchEvents();
-      setEvents(list);
+      const [eventsRes, articlesRes] = await Promise.allSettled([fetchEvents(), fetchArticles()]);
+      setEvents(eventsRes.status === 'fulfilled' ? eventsRes.value : []);
+      setArticles(articlesRes.status === 'fulfilled' ? articlesRes.value.slice(0, 5) : []);
       if (hasSession) {
         const [ordersRes, ticketsRes] = await Promise.allSettled([fetchOrders(), fetchTickets()]);
         if (ordersRes.status === 'fulfilled') setOrderCount(ordersRes.value.length);
@@ -55,6 +64,7 @@ export default function HomeTabScreen() {
       }
     } catch {
       setEvents([]);
+      setArticles([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -275,6 +285,66 @@ export default function HomeTabScreen() {
             </Animated.View>
           ) : null}
 
+          {articles.length > 0 ? (
+            <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(125)}>
+              <View className="mb-3 flex-row items-center justify-between">
+                <Text className="text-[10px] font-bold tracking-[2px] text-[#FBBF24]">
+                  FESTIVAL ARTICLES
+                </Text>
+                <Text className="text-[10px] font-semibold text-[#71717A]">
+                  {articles.length} stories
+                </Text>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 12 }}>
+                {articles.map((article) => (
+                  <Pressable
+                    key={article.id}
+                    className="w-[248px] overflow-hidden rounded-2xl border border-[#282828] bg-[#171717]"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/articles/[slug]',
+                        params: { slug: article.slug },
+                      })
+                    }>
+                    <View className="h-[124px] w-full bg-[#242424]">
+                      <Image
+                        contentFit="cover"
+                        source={{ uri: getArticleCover(article.cover_image) }}
+                        style={StyleSheet.absoluteFill}
+                        transition={200}
+                      />
+                      <View className="absolute left-3 top-3 bg-[#0B0B0B]/85 px-2 py-0.5">
+                        <Text className="text-[9px] font-extrabold uppercase tracking-[1.5px] text-[#FBBF24]">
+                          {article.category}
+                        </Text>
+                      </View>
+                    </View>
+                    <View className="p-3.5">
+                      <Text className="font-mono text-[9px] text-[#A1A1AA]">
+                        {formatArticleDate(article.published_at ?? article.created_at)} ·{' '}
+                        {estimateReadMinutes(article.content)} min read
+                      </Text>
+                      <Text
+                        className="mt-1.5 text-[14px] font-extrabold leading-[19px] text-white"
+                        numberOfLines={2}>
+                        {article.title}
+                      </Text>
+                      <View className="mt-2.5 flex-row items-center">
+                        <Text className="text-[10px] font-bold uppercase tracking-[1px] text-[#FBBF24]">
+                          READ STORY
+                        </Text>
+                        <ArrowRight color="#FBBF24" size={12} style={{ marginLeft: 5 }} />
+                      </View>
+                    </View>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </Animated.View>
+          ) : null}
+
           <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(140)}>
             <Text className="mb-3 text-[10px] font-bold tracking-[2px] text-[#FBBF24]">
               QUICK ACCESS
@@ -304,7 +374,7 @@ export default function HomeTabScreen() {
                 <View className="ml-3.5 flex-1">
                   <Text className="text-[14px] font-bold text-white">My Orders &amp; Payments</Text>
                   <Text className="mt-0.5 text-[12px] text-[#A1A1AA]">
-                    Track bookings and upload transfer proofs
+                    Track bookings and Midtrans payment status
                   </Text>
                 </View>
                 <ArrowRight color="#71717A" size={16} />
