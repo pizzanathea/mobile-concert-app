@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
   ArrowRight,
@@ -12,7 +12,7 @@ import {
   Receipt,
   Ticket,
 } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,7 +25,7 @@ import {
   getArticleCover,
   type ApiArticle,
 } from '@/services/articles';
-import { getCachedUser, isSignedIn, type AuthUser } from '@/services/auth';
+import { fetchCurrentUser, getCachedUser, isSignedIn, type AuthUser } from '@/services/auth';
 import { fetchEvents, formatEventDate, formatIdr, getEventImage, type ApiEvent } from '@/services/events';
 import { fetchOrders } from '@/services/orders';
 import { fetchTickets, type ApiTicket } from '@/services/tickets';
@@ -47,25 +47,34 @@ export default function HomeTabScreen() {
   const [orderCount, setOrderCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedRef = useRef(false);
 
   const loadHomeData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    else if (!hasLoadedRef.current) setLoading(true);
     const hasSession = isSignedIn();
     setSignedIn(hasSession);
-    setUser(getCachedUser());
+    const cached = getCachedUser();
+    if (cached) setUser(cached);
     try {
       const [eventsRes, articlesRes] = await Promise.allSettled([fetchEvents(), fetchArticles()]);
       setEvents(eventsRes.status === 'fulfilled' ? eventsRes.value : []);
       setArticles(articlesRes.status === 'fulfilled' ? articlesRes.value.slice(0, 5) : []);
       if (hasSession) {
-        const [ordersRes, ticketsRes] = await Promise.allSettled([fetchOrders(), fetchTickets()]);
+        const [userRes, ordersRes, ticketsRes] = await Promise.allSettled([
+          fetchCurrentUser(),
+          fetchOrders(),
+          fetchTickets(),
+        ]);
+        if (userRes.status === 'fulfilled') setUser(userRes.value);
         if (ordersRes.status === 'fulfilled') setOrderCount(ordersRes.value.length);
         if (ticketsRes.status === 'fulfilled') setActiveTickets(ticketsRes.value);
       } else {
+        setUser(null);
         setOrderCount(0);
         setActiveTickets([]);
       }
+      hasLoadedRef.current = true;
     } catch {
       setEvents([]);
       setArticles([]);
@@ -75,9 +84,11 @@ export default function HomeTabScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadHomeData();
-  }, [loadHomeData]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadHomeData(false);
+    }, [loadHomeData])
+  );
 
   const featured = events[0] ?? null;
   const upcoming = events.slice(1);
@@ -110,7 +121,7 @@ export default function HomeTabScreen() {
                 onPress={() => router.push(signedIn ? '/(tabs)/profile' : '/(auth)/login')}
                 className="flex-row items-center border border-white/15 bg-[#121212] px-3 py-1.5">
                 <Text className="font-mono text-[10px] font-bold uppercase tracking-[1.2px] text-white">
-                  {user ? user.name.split(' ')[0] : 'SIGN IN'}
+                  {user ? user.name.split(' ')[0] : signedIn ? 'ACCOUNT' : 'SIGN IN'}
                 </Text>
                 <ArrowUpRight color="#FBBF24" size={12} style={{ marginLeft: 4 }} />
               </Pressable>

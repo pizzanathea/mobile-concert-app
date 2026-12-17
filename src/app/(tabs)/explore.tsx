@@ -17,7 +17,7 @@ import {
   Ticket,
   X,
 } from 'lucide-react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -35,6 +35,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AppBrandHeader } from '@/components/AppBrandHeader';
 import { ApiError, ApiNetworkError } from '@/hooks/services/api';
+import { isSignedIn } from '@/services/auth';
 import {
   fetchEvents,
   formatEventDate,
@@ -42,6 +43,7 @@ import {
   getEventImage,
   type ApiEvent,
 } from '@/services/events';
+import { addFavorite, fetchFavorites, removeFavorite } from '@/services/favorites';
 
 type Concert = {
   id: string;
@@ -102,12 +104,25 @@ export default function ExploreScreen() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [selectedConcert, setSelectedConcert] = useState<Concert | null>(null);
 
+  const loadFavorites = useCallback(async () => {
+    if (!isSignedIn()) {
+      setFavorites([]);
+      return;
+    }
+    try {
+      const data = await fetchFavorites();
+      setFavorites(data.event_ids.map(String));
+    } catch {
+      // Keep current favorites state if offline momentarily.
+    }
+  }, []);
+
   const loadConcerts = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setLoadError(null);
     try {
-      const items = await fetchEvents();
+      const [items] = await Promise.all([fetchEvents(), loadFavorites()]);
       setConcerts(items.map(mapApiEvent));
     } catch (error) {
       if (error instanceof ApiNetworkError) {
@@ -121,11 +136,17 @@ export default function ExploreScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [loadFavorites]);
 
   useEffect(() => {
     void loadConcerts();
   }, [loadConcerts]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadFavorites();
+    }, [loadFavorites])
+  );
 
   const genres = useMemo(() => ['All', 'ON SALE'], []);
   const months = useMemo(
@@ -157,11 +178,27 @@ export default function ExploreScreen() {
 
   function toggleFavorite(concertId: string) {
     hapticSelection();
+    if (!isSignedIn()) {
+      setSelectedConcert(null);
+      router.push('/(auth)/login');
+      return;
+    }
+    const alreadySaved = favorites.includes(concertId);
     setFavorites((current) =>
-      current.includes(concertId)
+      alreadySaved
         ? current.filter((favoriteId) => favoriteId !== concertId)
         : [...current, concertId]
     );
+    const request = alreadySaved ? removeFavorite(concertId) : addFavorite(concertId);
+    void request.catch(() => {
+      setFavorites((current) =>
+        alreadySaved
+          ? current.includes(concertId)
+            ? current
+            : [...current, concertId]
+          : current.filter((favoriteId) => favoriteId !== concertId)
+      );
+    });
   }
 
   function openConcert(concert: Concert) {
@@ -193,15 +230,20 @@ export default function ExploreScreen() {
           <AppBrandHeader
             section="DISCOVER"
             rightSlot={
-              <View
-                accessibilityLabel="Current city: Jakarta"
-                accessible
-                className="flex-row items-center border border-white/15 bg-[#121212] px-3 py-1.5">
-                <MapPin color="#FBBF24" size={12} />
+              <Pressable
+                accessibilityLabel="Open saved favorite concerts"
+                accessibilityRole="button"
+                onPress={() => router.push('/favorites' as never)}
+                className="flex-row items-center border border-white/15 bg-[#121212] px-3 py-1.5 active:opacity-80">
+                <Heart
+                  color="#FBBF24"
+                  fill={favorites.length > 0 ? '#FBBF24' : 'transparent'}
+                  size={12}
+                />
                 <Text className="ml-1.5 font-mono text-[10px] font-bold tracking-[1.2px] text-white">
-                  JAKARTA
+                  SAVED ({favorites.length})
                 </Text>
-              </View>
+              </Pressable>
             }
           />
 
@@ -561,7 +603,7 @@ export default function ExploreScreen() {
           <View className="mt-5 flex-row items-center justify-center">
             <Ticket color="#71717A" size={13} />
             <Text className="ml-1.5 text-[10px] text-[#71717A]">
-              Preview lineup · event details are sample listings
+              Official Z FEST live schedule · Real-time ticket availability
             </Text>
           </View>
         </View>

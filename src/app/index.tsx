@@ -1,9 +1,12 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 
 import {
   GoogleAuthCallbackView,
   readWebAuthQueryParams,
 } from '@/components/auth/GoogleAuthCallbackView';
+import { hydrateAuthToken, isAuthTokenHydrated } from '@/hooks/services/api';
 import { isSignedIn } from '@/services/auth';
 
 function firstParam(value: string | string[] | undefined): string {
@@ -16,6 +19,18 @@ export default function IndexScreen() {
   const webParams = readWebAuthQueryParams();
   const firebaseToken = firstParam(params.firebase_token).trim() || webParams.firebaseToken;
   const errorParam = firstParam(params.error).trim() || webParams.errorParam;
+  const [ready, setReady] = useState(() => isAuthTokenHydrated());
+
+  useEffect(() => {
+    if (ready) return;
+    let active = true;
+    void hydrateAuthToken().finally(() => {
+      if (active) setReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [ready]);
 
   if (firebaseToken || errorParam) {
     return (
@@ -23,6 +38,14 @@ export default function IndexScreen() {
         firebaseToken={firebaseToken}
         errorParam={errorParam}
       />
+    );
+  }
+
+  if (!ready) {
+    return (
+      <View className="flex-1 items-center justify-center bg-[#080706]">
+        <ActivityIndicator color="#FBBF24" />
+      </View>
     );
   }
 

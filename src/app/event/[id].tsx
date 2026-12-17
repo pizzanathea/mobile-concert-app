@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Check,
   Clock,
+  Heart,
   MapPin,
   Minus,
   Music2,
@@ -22,6 +23,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SeatMap2D } from '@/components/SeatMap2D';
 import { ApiError, ApiNetworkError } from '@/hooks/services/api';
+import { isSignedIn } from '@/services/auth';
 import {
   fetchEventCategories,
   fetchEventDetail,
@@ -35,6 +37,7 @@ import {
   type ApiOccupiedSeats,
   type ApiTicketCategory,
 } from '@/services/events';
+import { addFavorite, fetchFavorites, removeFavorite } from '@/services/favorites';
 
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -44,6 +47,7 @@ export default function EventDetailScreen() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
   const [quantity, setQuantity] = useState(1);
+  const [isFavorite, setIsFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -56,13 +60,17 @@ export default function EventDetailScreen() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const [detail, cats, seatsData] = await Promise.all([
+      const [detail, cats, seatsData, favData] = await Promise.all([
         fetchEventDetail(id),
         fetchEventCategories(id),
         fetchEventOccupiedSeats(id).catch(() => [] as ApiOccupiedSeats[]),
+        isSignedIn() ? fetchFavorites().catch(() => null) : Promise.resolve(null),
       ]);
       setEvent(detail);
       setOccupiedByCategory(seatsData);
+      if (favData) {
+        setIsFavorite(favData.event_ids.includes(detail.id));
+      }
       const list = cats.length > 0 ? cats : (detail.ticket_categories ?? []);
       setCategories(list);
       setSelectedCategoryId((prev) =>
@@ -205,6 +213,26 @@ export default function EventDetailScreen() {
               className="absolute left-5 top-4 h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/60"
               onPress={() => router.back()}>
               <ArrowLeft color="#FFFFFF" size={18} />
+            </Pressable>
+            <Pressable
+              accessibilityLabel={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              className="absolute right-5 top-4 h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/60"
+              onPress={() => {
+                if (!event) return;
+                if (!isSignedIn()) {
+                  router.push('/(auth)/login');
+                  return;
+                }
+                const next = !isFavorite;
+                setIsFavorite(next);
+                const req = next ? addFavorite(event.id) : removeFavorite(event.id);
+                void req.catch(() => setIsFavorite(!next));
+              }}>
+              <Heart
+                color={isFavorite ? '#FBBF24' : '#FFFFFF'}
+                fill={isFavorite ? '#FBBF24' : 'transparent'}
+                size={18}
+              />
             </Pressable>
             <View className="absolute bottom-5 left-5 right-5">
               <View className="mb-2.5 flex-row items-center self-start rounded-full border border-[#FBBF24]/50 bg-[#FBBF24]/15 px-3 py-1">

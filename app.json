@@ -34,7 +34,8 @@
           "imageWidth": 180
         }
       ],
-      "expo-image"
+      "expo-image",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

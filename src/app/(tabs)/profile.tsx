@@ -1,20 +1,26 @@
-import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
-  ArrowUpRight,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  Heart,
   KeyRound,
   LogOut,
-  Mail,
   Pencil,
   Receipt,
-  Shield,
   Ticket,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -29,6 +35,9 @@ import {
   updateProfile,
   type AuthUser,
 } from '@/services/auth';
+import { fetchFavorites } from '@/services/favorites';
+import { fetchOrders } from '@/services/orders';
+import { fetchTickets } from '@/services/tickets';
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -39,12 +48,16 @@ function getInitials(name: string): string {
 
 export default function ProfileTabScreen() {
   const insets = useSafeAreaInsets();
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(() => getCachedUser());
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [activePassesCount, setActivePassesCount] = useState<number | null>(null);
+  const [ordersCount, setOrdersCount] = useState<number | null>(null);
+  const [favoritesCount, setFavoritesCount] = useState<number | null>(null);
 
   const [editOpen, setEditOpen] = useState(false);
-  const [nameInput, setNameInput] = useState('');
-  const [emailInput, setEmailInput] = useState('');
+  const [nameInput, setNameInput] = useState(() => getCachedUser()?.name ?? '');
+  const [emailInput, setEmailInput] = useState(() => getCachedUser()?.email ?? '');
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
@@ -57,24 +70,60 @@ export default function ProfileTabScreen() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadAccountData = useCallback(async (isPullRefresh = false) => {
     const cached = getCachedUser();
-    setUser(cached);
-    if (cached) {
-      setNameInput(cached.name);
-      setEmailInput(cached.email);
+    if (cached && !isPullRefresh) {
+      setUser(cached);
+      setNameInput((prev) => prev || cached.name);
+      setEmailInput((prev) => prev || cached.email);
     }
-    if (!isSignedIn()) return;
-    setLoading(true);
-    void fetchCurrentUser()
-      .then((fresh) => {
-        setUser(fresh);
-        setNameInput(fresh.name);
-        setEmailInput(fresh.email);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    if (!isSignedIn()) {
+      setUser(null);
+      setActivePassesCount(null);
+      setOrdersCount(null);
+      setFavoritesCount(null);
+      return;
+    }
+
+    if (isPullRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading((prev) => prev || !cached);
+    }
+
+    try {
+      const [userRes, ticketsRes, ordersRes, favRes] = await Promise.allSettled([
+        fetchCurrentUser(),
+        fetchTickets(),
+        fetchOrders(),
+        fetchFavorites(),
+      ]);
+
+      if (userRes.status === 'fulfilled') {
+        setUser(userRes.value);
+        setNameInput(userRes.value.name);
+        setEmailInput(userRes.value.email);
+      }
+      if (ticketsRes.status === 'fulfilled') {
+        setActivePassesCount(ticketsRes.value.filter((t) => t.status === 'valid').length);
+      }
+      if (ordersRes.status === 'fulfilled') {
+        setOrdersCount(ordersRes.value.length);
+      }
+      if (favRes.status === 'fulfilled') {
+        setFavoritesCount(favRes.value.event_ids.length);
+      }
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadAccountData(false);
+    }, [loadAccountData])
+  );
 
   async function handleSaveProfile() {
     const cleanName = nameInput.trim();
@@ -156,73 +205,92 @@ export default function ProfileTabScreen() {
           paddingTop: 14,
           paddingBottom: Math.max(insets.bottom + 104, 120),
         }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadAccountData(true)}
+            tintColor="#FBBF24"
+          />
+        }
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <View className="w-full max-w-[640px]">
-          <AppBrandHeader section="MEMBER" />
+          <AppBrandHeader section="PROFILE" />
 
-          <Animated.View entering={FadeInDown.duration(360)}>
-            {/* Z FEST Member Pass Card */}
+          <Animated.View entering={FadeInDown.duration(340)}>
+            {/* Member Identity Header */}
             {loading && !user ? (
-              <View className="items-center rounded-xl border border-[#242424] bg-[#121212] py-12">
+              <View className="items-center py-14">
                 <ActivityIndicator color="#FBBF24" />
               </View>
             ) : user ? (
-              <View className="overflow-hidden rounded-xl border border-[#FBBF24]/35">
-                <LinearGradient
-                  colors={['#19140B', '#11100E', '#0B0A09']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={{ padding: 20 }}>
-                  <View className="flex-row items-center justify-between">
-                    <Text className="font-mono text-[10px] font-bold uppercase tracking-[2.4px] text-[#FBBF24]">
-                      Z FEST MEMBER CARD
-                    </Text>
-                    <Text className="font-mono text-[10px] text-[#71717A]">
-                      ID #{String(user.id).padStart(4, '0')}
+              <View className="pt-2">
+                <View className="flex-row items-center">
+                  <View className="h-16 w-16 items-center justify-center rounded-full border border-[#FBBF24]/40 bg-[#1A150B]">
+                    <Text className="text-[20px] font-black tracking-[-0.5px] text-[#FBBF24]">
+                      {getInitials(user.name)}
                     </Text>
                   </View>
+                  <View className="ml-4 flex-1">
+                    <Text
+                      className="text-[22px] font-black tracking-[-0.5px] text-white"
+                      numberOfLines={1}>
+                      {user.name}
+                    </Text>
+                    <Text className="mt-0.5 text-[13px] text-[#A1A1AA]" numberOfLines={1}>
+                      {user.email}
+                    </Text>
+                  </View>
+                </View>
 
-                  <View className="mt-5 flex-row items-center">
-                    <View className="h-14 w-14 items-center justify-center border border-[#FBBF24]/50 bg-[#080706]">
-                      <Text className="font-mono text-[18px] font-black text-[#FBBF24]">
-                        {getInitials(user.name)}
-                      </Text>
-                    </View>
-                    <View className="ml-4 flex-1">
-                      <Text className="text-[20px] font-black tracking-[-0.4px] text-white">
-                        {user.name}
-                      </Text>
-                      <View className="mt-1 flex-row items-center">
-                        <Mail color="#A1A1AA" size={12} />
-                        <Text className="ml-1.5 text-[12px] text-[#A1A1AA]" numberOfLines={1}>
-                          {user.email}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <View className="mt-5 flex-row items-center justify-between border-t border-white/10 pt-3.5">
-                    <View className="flex-row items-center">
-                      <Shield color="#FBBF24" size={13} />
-                      <Text className="ml-1.5 font-mono text-[10px] font-bold uppercase tracking-[1.6px] text-[#FBBF24]">
-                        VERIFIED {user.role.toUpperCase()}
-                      </Text>
-                    </View>
-                    <Text className="font-mono text-[10px] tracking-[1.6px] text-white/40">
-                      EDITION 2026
+                {/* Clean Live Stats Strip */}
+                <View className="mt-6 flex-row border-y border-white/10 py-4">
+                  <Pressable
+                    className="flex-1 items-center active:opacity-70"
+                    onPress={() => router.push('/(tabs)/tickets')}>
+                    <Text className="text-[22px] font-black text-white">
+                      {activePassesCount === null ? '—' : activePassesCount}
                     </Text>
-                  </View>
-                </LinearGradient>
+                    <Text className="mt-0.5 font-mono text-[9px] font-semibold uppercase tracking-[1.6px] text-[#71717A]">
+                      ACTIVE PASSES
+                    </Text>
+                  </Pressable>
+
+                  <View className="w-px bg-white/10" />
+
+                  <Pressable
+                    className="flex-1 items-center active:opacity-70"
+                    onPress={() => router.push('/orders')}>
+                    <Text className="text-[22px] font-black text-white">
+                      {ordersCount === null ? '—' : ordersCount}
+                    </Text>
+                    <Text className="mt-0.5 font-mono text-[9px] font-semibold uppercase tracking-[1.6px] text-[#71717A]">
+                      ORDERS
+                    </Text>
+                  </Pressable>
+
+                  <View className="w-px bg-white/10" />
+
+                  <Pressable
+                    className="flex-1 items-center active:opacity-70"
+                    onPress={() => router.push('/favorites' as never)}>
+                    <Text className="text-[22px] font-black text-[#FBBF24]">
+                      {favoritesCount === null ? '—' : favoritesCount}
+                    </Text>
+                    <Text className="mt-0.5 font-mono text-[9px] font-semibold uppercase tracking-[1.6px] text-[#71717A]">
+                      FAVORITES
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
             ) : (
-              <View className="rounded-xl border border-[#242424] bg-[#121212] p-5">
-                <Text className="text-[16px] font-black text-white">Sign in to Z FEST</Text>
-                <Text className="mt-1 text-[12px] leading-[18px] text-[#A1A1AA]">
+              <View className="rounded-2xl border border-white/10 bg-[#121110] p-6">
+                <Text className="text-[18px] font-black text-white">Sign in to Z FEST</Text>
+                <Text className="mt-1.5 text-[13px] leading-[19px] text-[#A1A1AA]">
                   Sign in to book stadium seats, pay via Midtrans, and access your QR passes.
                 </Text>
                 <Pressable
-                  className="mt-4 h-12 items-center justify-center rounded-lg bg-[#FBBF24]"
+                  className="mt-5 h-12 items-center justify-center rounded-xl bg-[#FBBF24] active:opacity-85"
                   onPress={() => router.replace('/(auth)/login')}>
                   <Text className="text-[12px] font-black tracking-[1.5px] text-[#080706]">
                     SIGN IN
@@ -231,57 +299,55 @@ export default function ProfileTabScreen() {
               </View>
             )}
 
-            {/* Account Settings */}
+            {/* Account Section */}
             {user ? (
-              <View className="mt-6">
-                <Text className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[2.4px] text-[#71717A]">
-                  ACCOUNT SETTINGS
+              <View className="mt-7">
+                <Text className="mb-2.5 px-1 font-mono text-[10px] font-bold uppercase tracking-[2.2px] text-[#71717A]">
+                  ACCOUNT
                 </Text>
-                <View className="gap-3">
-                  {/* Edit Profile */}
-                  <View className="overflow-hidden rounded-xl border border-[#242424] bg-[#121212]">
+                <View className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121110]">
+                  {/* Edit Profile Row */}
+                  <View>
                     <Pressable
-                      className="flex-row items-center p-4"
+                      className="flex-row items-center px-4 py-4 active:bg-white/[0.03]"
                       onPress={() => {
                         setEditOpen((v) => !v);
                         setProfileError(null);
                         setProfileSuccess(null);
                       }}>
-                      <View className="h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-[#0B0B0B]">
-                        <Pencil color="#FBBF24" size={16} />
-                      </View>
-                      <View className="ml-3.5 flex-1">
+                      <Pencil color="#FBBF24" size={18} strokeWidth={1.9} />
+                      <View className="ml-4 flex-1">
                         <Text className="text-[14px] font-bold text-white">Edit Profile</Text>
-                        <Text className="text-[11px] text-[#A1A1AA]">
-                          Update display name &amp; email address
+                        <Text className="mt-0.5 text-[12px] text-[#8E8E93]">
+                          Display name and email address
                         </Text>
                       </View>
                       {editOpen ? (
                         <ChevronUp color="#FBBF24" size={18} />
                       ) : (
-                        <ChevronDown color="#71717A" size={18} />
+                        <ChevronDown color="#52525B" size={18} />
                       )}
                     </Pressable>
 
                     {editOpen ? (
-                      <View className="gap-3 border-t border-white/10 p-4">
+                      <View className="gap-3.5 border-t border-white/[0.07] bg-[#0D0C0B] px-4 py-4">
                         {profileError ? (
-                          <View className="rounded-lg border border-[#7F1D1D] bg-[#241111] p-3">
+                          <View className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5">
                             <Text className="text-[12px] text-[#FCA5A5]">{profileError}</Text>
                           </View>
                         ) : null}
                         {profileSuccess ? (
-                          <View className="rounded-lg border border-[#14532D] bg-[#0F2418] p-3">
+                          <View className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5">
                             <Text className="text-[12px] text-[#86EFAC]">{profileSuccess}</Text>
                           </View>
                         ) : null}
 
                         <View>
-                          <Text className="mb-1.5 text-[10px] font-bold uppercase tracking-[1.6px] text-[#A1A1AA]">
+                          <Text className="mb-1.5 text-[11px] font-semibold text-[#A1A1AA]">
                             Full Name
                           </Text>
                           <TextInput
-                            className="h-12 rounded-lg border border-[#2E2E2E] bg-[#0B0B0B] px-3.5 text-[14px] text-white"
+                            className="h-11 rounded-xl border border-white/10 bg-[#151412] px-3.5 text-[14px] text-white"
                             onChangeText={setNameInput}
                             placeholder="Full name"
                             placeholderTextColor="#71717A"
@@ -290,13 +356,13 @@ export default function ProfileTabScreen() {
                         </View>
 
                         <View>
-                          <Text className="mb-1.5 text-[10px] font-bold uppercase tracking-[1.6px] text-[#A1A1AA]">
+                          <Text className="mb-1.5 text-[11px] font-semibold text-[#A1A1AA]">
                             Email Address
                           </Text>
                           <TextInput
                             autoCapitalize="none"
                             autoCorrect={false}
-                            className="h-12 rounded-lg border border-[#2E2E2E] bg-[#0B0B0B] px-3.5 text-[14px] text-white"
+                            className="h-11 rounded-xl border border-white/10 bg-[#151412] px-3.5 text-[14px] text-white"
                             keyboardType="email-address"
                             onChangeText={setEmailInput}
                             placeholder="you@example.com"
@@ -307,12 +373,12 @@ export default function ProfileTabScreen() {
 
                         <Pressable
                           disabled={profileBusy}
-                          className="mt-1 h-12 items-center justify-center rounded-lg bg-[#FBBF24]"
+                          className="mt-1 h-11 items-center justify-center rounded-xl bg-[#FBBF24] active:opacity-85"
                           onPress={() => void handleSaveProfile()}>
                           {profileBusy ? (
                             <ActivityIndicator color="#080706" />
                           ) : (
-                            <Text className="text-[12px] font-black tracking-[1.4px] text-[#080706]">
+                            <Text className="text-[12px] font-black tracking-[1.2px] text-[#080706]">
                               SAVE CHANGES
                             </Text>
                           )}
@@ -321,52 +387,52 @@ export default function ProfileTabScreen() {
                     ) : null}
                   </View>
 
-                  {/* Change Password */}
-                  <View className="overflow-hidden rounded-xl border border-[#242424] bg-[#121212]">
+                  <View className="mx-4 h-px bg-white/[0.07]" />
+
+                  {/* Change Password Row */}
+                  <View>
                     <Pressable
-                      className="flex-row items-center p-4"
+                      className="flex-row items-center px-4 py-4 active:bg-white/[0.03]"
                       onPress={() => {
                         setPasswordOpen((v) => !v);
                         setPasswordError(null);
                         setPasswordSuccess(null);
                       }}>
-                      <View className="h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-[#0B0B0B]">
-                        <KeyRound color="#FBBF24" size={16} />
-                      </View>
-                      <View className="ml-3.5 flex-1">
+                      <KeyRound color="#FBBF24" size={18} strokeWidth={1.9} />
+                      <View className="ml-4 flex-1">
                         <Text className="text-[14px] font-bold text-white">Change Password</Text>
-                        <Text className="text-[11px] text-[#A1A1AA]">
-                          Update your account security credentials
+                        <Text className="mt-0.5 text-[12px] text-[#8E8E93]">
+                          Update your account security
                         </Text>
                       </View>
                       {passwordOpen ? (
                         <ChevronUp color="#FBBF24" size={18} />
                       ) : (
-                        <ChevronDown color="#71717A" size={18} />
+                        <ChevronDown color="#52525B" size={18} />
                       )}
                     </Pressable>
 
                     {passwordOpen ? (
-                      <View className="gap-3 border-t border-white/10 p-4">
+                      <View className="gap-3.5 border-t border-white/[0.07] bg-[#0D0C0B] px-4 py-4">
                         {passwordError ? (
-                          <View className="rounded-lg border border-[#7F1D1D] bg-[#241111] p-3">
+                          <View className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5">
                             <Text className="text-[12px] text-[#FCA5A5]">{passwordError}</Text>
                           </View>
                         ) : null}
                         {passwordSuccess ? (
-                          <View className="rounded-lg border border-[#14532D] bg-[#0F2418] p-3">
+                          <View className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5">
                             <Text className="text-[12px] text-[#86EFAC]">{passwordSuccess}</Text>
                           </View>
                         ) : null}
 
                         <View>
-                          <Text className="mb-1.5 text-[10px] font-bold uppercase tracking-[1.6px] text-[#A1A1AA]">
+                          <Text className="mb-1.5 text-[11px] font-semibold text-[#A1A1AA]">
                             Current Password
                           </Text>
                           <TextInput
                             autoCapitalize="none"
                             autoCorrect={false}
-                            className="h-12 rounded-lg border border-[#2E2E2E] bg-[#0B0B0B] px-3.5 text-[14px] text-white"
+                            className="h-11 rounded-xl border border-white/10 bg-[#151412] px-3.5 text-[14px] text-white"
                             onChangeText={setCurrentPassword}
                             placeholder="••••••••"
                             placeholderTextColor="#71717A"
@@ -376,13 +442,13 @@ export default function ProfileTabScreen() {
                         </View>
 
                         <View>
-                          <Text className="mb-1.5 text-[10px] font-bold uppercase tracking-[1.6px] text-[#A1A1AA]">
+                          <Text className="mb-1.5 text-[11px] font-semibold text-[#A1A1AA]">
                             New Password
                           </Text>
                           <TextInput
                             autoCapitalize="none"
                             autoCorrect={false}
-                            className="h-12 rounded-lg border border-[#2E2E2E] bg-[#0B0B0B] px-3.5 text-[14px] text-white"
+                            className="h-11 rounded-xl border border-white/10 bg-[#151412] px-3.5 text-[14px] text-white"
                             onChangeText={setNewPassword}
                             placeholder="Min. 8 characters"
                             placeholderTextColor="#71717A"
@@ -392,13 +458,13 @@ export default function ProfileTabScreen() {
                         </View>
 
                         <View>
-                          <Text className="mb-1.5 text-[10px] font-bold uppercase tracking-[1.6px] text-[#A1A1AA]">
+                          <Text className="mb-1.5 text-[11px] font-semibold text-[#A1A1AA]">
                             Confirm New Password
                           </Text>
                           <TextInput
                             autoCapitalize="none"
                             autoCorrect={false}
-                            className="h-12 rounded-lg border border-[#2E2E2E] bg-[#0B0B0B] px-3.5 text-[14px] text-white"
+                            className="h-11 rounded-xl border border-white/10 bg-[#151412] px-3.5 text-[14px] text-white"
                             onChangeText={setConfirmPassword}
                             placeholder="Repeat new password"
                             placeholderTextColor="#71717A"
@@ -409,12 +475,12 @@ export default function ProfileTabScreen() {
 
                         <Pressable
                           disabled={passwordBusy}
-                          className="mt-1 h-12 items-center justify-center rounded-lg bg-[#FBBF24]"
+                          className="mt-1 h-11 items-center justify-center rounded-xl bg-[#FBBF24] active:opacity-85"
                           onPress={() => void handleChangePassword()}>
                           {passwordBusy ? (
                             <ActivityIndicator color="#080706" />
                           ) : (
-                            <Text className="text-[12px] font-black tracking-[1.4px] text-[#080706]">
+                            <Text className="text-[12px] font-black tracking-[1.2px] text-[#080706]">
                               UPDATE PASSWORD
                             </Text>
                           )}
@@ -426,51 +492,71 @@ export default function ProfileTabScreen() {
               </View>
             ) : null}
 
-            {/* Activity Shortcuts */}
+            {/* Activity Section */}
             <View className="mt-6">
-              <Text className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[2.4px] text-[#71717A]">
+              <Text className="mb-2.5 px-1 font-mono text-[10px] font-bold uppercase tracking-[2.2px] text-[#71717A]">
                 ACTIVITY
               </Text>
-              <View className="gap-2.5">
+              <View className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121110]">
                 <Pressable
-                  className="flex-row items-center rounded-xl border border-[#242424] bg-[#121212] p-4"
-                  onPress={() => router.push('/orders')}>
-                  <View className="h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-[#0B0B0B]">
-                    <Receipt color="#FBBF24" size={17} />
-                  </View>
-                  <View className="ml-3.5 flex-1">
-                    <Text className="text-[14px] font-bold text-white">Order History</Text>
-                    <Text className="text-[11px] text-[#A1A1AA]">
-                      Track Midtrans payments &amp; invoices
+                  className="flex-row items-center px-4 py-4 active:bg-white/[0.03]"
+                  onPress={() => router.push('/(tabs)/tickets')}>
+                  <Ticket color="#FBBF24" size={18} strokeWidth={1.9} />
+                  <View className="ml-4 flex-1">
+                    <Text className="text-[14px] font-bold text-white">My Passes</Text>
+                    <Text className="mt-0.5 text-[12px] text-[#8E8E93]">
+                      {activePassesCount !== null && activePassesCount > 0
+                        ? `${activePassesCount} active QR ${activePassesCount === 1 ? 'pass' : 'passes'} ready`
+                        : 'Open QR e-tickets for stadium entry'}
                     </Text>
                   </View>
-                  <ArrowUpRight color="#71717A" size={16} />
+                  <ChevronRight color="#52525B" size={18} />
                 </Pressable>
 
+                <View className="mx-4 h-px bg-white/[0.07]" />
+
                 <Pressable
-                  className="flex-row items-center rounded-xl border border-[#242424] bg-[#121212] p-4"
-                  onPress={() => router.push('/(tabs)/tickets')}>
-                  <View className="h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-[#0B0B0B]">
-                    <Ticket color="#FBBF24" size={17} />
-                  </View>
-                  <View className="ml-3.5 flex-1">
-                    <Text className="text-[14px] font-bold text-white">My Passes</Text>
-                    <Text className="text-[11px] text-[#A1A1AA]">
-                      Open QR e-tickets ready for stadium entry
+                  className="flex-row items-center px-4 py-4 active:bg-white/[0.03]"
+                  onPress={() => router.push('/favorites' as never)}>
+                  <Heart color="#FBBF24" size={18} strokeWidth={1.9} />
+                  <View className="ml-4 flex-1">
+                    <Text className="text-[14px] font-bold text-white">Favorites</Text>
+                    <Text className="mt-0.5 text-[12px] text-[#8E8E93]">
+                      {favoritesCount !== null && favoritesCount > 0
+                        ? `${favoritesCount} saved ${favoritesCount === 1 ? 'concert' : 'concerts'}`
+                        : 'Concerts you bookmarked from Explore'}
                     </Text>
                   </View>
-                  <ArrowUpRight color="#71717A" size={16} />
+                  <ChevronRight color="#52525B" size={18} />
+                </Pressable>
+
+                <View className="mx-4 h-px bg-white/[0.07]" />
+
+                <Pressable
+                  className="flex-row items-center px-4 py-4 active:bg-white/[0.03]"
+                  onPress={() => router.push('/orders')}>
+                  <Receipt color="#FBBF24" size={18} strokeWidth={1.9} />
+                  <View className="ml-4 flex-1">
+                    <Text className="text-[14px] font-bold text-white">Order History</Text>
+                    <Text className="mt-0.5 text-[12px] text-[#8E8E93]">
+                      {ordersCount !== null && ordersCount > 0
+                        ? `${ordersCount} ${ordersCount === 1 ? 'order' : 'orders'} recorded`
+                        : 'Track Midtrans payments & invoices'}
+                    </Text>
+                  </View>
+                  <ChevronRight color="#52525B" size={18} />
                 </Pressable>
               </View>
             </View>
 
+            {/* Sign Out */}
             {user ? (
               <Pressable
-                className="mt-7 h-12 flex-row items-center justify-center rounded-lg border border-[#7F1D1D] bg-[#1A0D0D]"
+                className="mt-7 h-12 flex-row items-center justify-center rounded-xl border border-red-500/20 bg-red-500/[0.06] active:opacity-80"
                 onPress={handleLogout}>
-                <LogOut color="#FCA5A5" size={16} />
-                <Text className="ml-2 text-[12px] font-black tracking-[1.4px] text-[#FCA5A5]">
-                  SIGN OUT
+                <LogOut color="#F87171" size={16} strokeWidth={2} />
+                <Text className="ml-2.5 text-[12px] font-bold tracking-[1px] text-[#FCA5A5]">
+                  Sign Out
                 </Text>
               </Pressable>
             ) : null}

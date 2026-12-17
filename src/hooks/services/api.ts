@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 export type ApiEnvelope<T> = {
@@ -38,6 +39,9 @@ export class ApiConfigError extends Error {
 
 const TOKEN_STORAGE_KEY = 'concert_mobile_access_token';
 let memoryToken: string | null = null;
+let tokenHydrated = Platform.OS === 'web';
+let tokenExplicitlySet = false;
+let hydrationPromise: Promise<string | null> | null = null;
 
 function readWebStorage(): string | null {
   try {
@@ -64,16 +68,54 @@ function writeWebStorage(token: string | null): void {
   }
 }
 
+export async function hydrateAuthToken(): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    tokenHydrated = true;
+    return getAuthToken();
+  }
+  if (tokenHydrated) {
+    return memoryToken;
+  }
+  if (!hydrationPromise) {
+    hydrationPromise = SecureStore.getItemAsync(TOKEN_STORAGE_KEY)
+      .then((stored) => {
+        if (!tokenExplicitlySet && stored) {
+          memoryToken = stored;
+        }
+        return memoryToken;
+      })
+      .catch(() => memoryToken)
+      .finally(() => {
+        tokenHydrated = true;
+      });
+  }
+  return hydrationPromise;
+}
+
+export function isAuthTokenHydrated(): boolean {
+  return tokenHydrated;
+}
+
 export function getAuthToken(): string | null {
   if (memoryToken !== null) return memoryToken;
-  const stored = readWebStorage();
-  if (stored) memoryToken = stored;
+  if (Platform.OS === 'web') {
+    const stored = readWebStorage();
+    if (stored) memoryToken = stored;
+  }
   return memoryToken;
 }
 
 export function setAuthToken(token: string | null): void {
+  tokenExplicitlySet = true;
+  tokenHydrated = true;
   memoryToken = token;
-  writeWebStorage(token);
+  if (Platform.OS === 'web') {
+    writeWebStorage(token);
+  } else if (token === null) {
+    void SecureStore.deleteItemAsync(TOKEN_STORAGE_KEY).catch(() => {});
+  } else {
+    void SecureStore.setItemAsync(TOKEN_STORAGE_KEY, token).catch(() => {});
+  }
 }
 
 function getExpoHostIp(): string | null {
