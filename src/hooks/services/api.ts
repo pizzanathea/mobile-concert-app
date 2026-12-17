@@ -145,6 +145,9 @@ export function getApiBaseUrl(): string {
     );
   }
   const normalized = baseUrl.replace(/\/+$/, '');
+  if (process.env.EXPO_PUBLIC_API_LOCK_HOST?.trim().toLowerCase() === 'true') {
+    return normalized;
+  }
   try {
     const parsed = new URL(normalized);
     if (Platform.OS === 'web') {
