@@ -1,7 +1,7 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowUpRight, CalendarDays, MapPin, QrCode, RefreshCw, Ticket } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,14 +17,16 @@ export default function TicketsTabScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const loadTickets = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    else if (!hasLoadedRef.current) setLoading(true);
     setErrorMessage(null);
     try {
       const list = await fetchTickets();
       setTickets(list);
+      hasLoadedRef.current = true;
     } catch (error) {
       if (error instanceof ApiNetworkError) {
         setErrorMessage('Unable to reach backend server.');
@@ -39,9 +41,11 @@ export default function TicketsTabScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void loadTickets();
-  }, [loadTickets]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadTickets(false);
+    }, [loadTickets])
+  );
 
   const validCount = tickets.filter((t) => t.status === 'valid').length;
 
@@ -70,8 +74,8 @@ export default function TicketsTabScreen() {
             rightSlot={
               <Pressable
                 accessibilityLabel="Refresh tickets"
-                onPress={() => void loadTickets()}
-                className="h-9 w-9 items-center justify-center border border-white/15 bg-[#121212]">
+                onPress={() => void loadTickets(true)}
+                className="h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#141311] active:opacity-75">
                 <RefreshCw color="#FBBF24" size={14} />
               </Pressable>
             }
@@ -110,24 +114,26 @@ export default function TicketsTabScreen() {
               </Pressable>
             </View>
           ) : tickets.length === 0 ? (
-            <View className="items-center rounded-xl border border-[#242424] bg-[#121212] px-6 py-12">
-              <View className="h-14 w-14 items-center justify-center border border-[#FBBF24]/40 bg-[#1B160B]">
-                <Ticket color="#FBBF24" size={24} />
-              </View>
-              <Text className="mt-4 text-[16px] font-black text-white">No active passes yet</Text>
-              <Text className="mt-1.5 text-center text-[12px] leading-[18px] text-[#A1A1AA]">
+            <View className="items-center rounded-2xl bg-[#121110] px-6 py-14">
+              <Ticket color="#FBBF24" size={34} strokeWidth={1.6} />
+              <Text className="mt-4 text-[17px] font-black tracking-[-0.3px] text-white">
+                No active passes yet
+              </Text>
+              <Text className="mt-1.5 max-w-[280px] text-center text-[13px] leading-[19px] text-[#A1A1AA]">
                 Your digital concert passes appear here immediately once payment settles.
               </Text>
               <View className="mt-6 flex-row gap-3">
                 <Pressable
-                  className="rounded-lg border border-white/20 px-4 py-2.5"
+                  className="h-11 items-center justify-center rounded-xl border border-white/15 px-5 active:opacity-80"
                   onPress={() => router.push('/orders')}>
-                  <Text className="text-[11px] font-bold text-white">MY ORDERS</Text>
+                  <Text className="text-[11px] font-bold tracking-[0.8px] text-white">MY ORDERS</Text>
                 </Pressable>
                 <Pressable
-                  className="rounded-lg bg-[#FBBF24] px-4 py-2.5"
+                  className="h-11 items-center justify-center rounded-xl bg-[#FBBF24] px-5 active:opacity-85"
                   onPress={() => router.push('/(tabs)/explore')}>
-                  <Text className="text-[11px] font-black text-[#080706]">EXPLORE SHOWS</Text>
+                  <Text className="text-[11px] font-black tracking-[0.8px] text-[#080706]">
+                    EXPLORE SHOWS
+                  </Text>
                 </Pressable>
               </View>
             </View>
