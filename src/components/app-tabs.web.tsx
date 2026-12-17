@@ -19,10 +19,9 @@ export default function AppTabs() {
         pointerEvents="none"
         style={[styles.brandOverlay, { paddingBottom: Math.max(insets.bottom, 8) }]}>
         <View style={styles.brandContent}>
-          <View style={styles.wordmarkMark}>
-            <Text style={styles.wordmarkZ}>Z</Text>
-          </View>
-          <Text style={styles.wordmarkText}>FEST</Text>
+          <Text style={styles.wordmarkText}>
+            Z<Text style={styles.wordmarkGold}>FEST</Text>
+          </Text>
         </View>
       </View>
       <TabList style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
@@ -88,8 +87,8 @@ const styles = StyleSheet.create({
     left: 0,
     alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#303030',
-    backgroundColor: '#0B0B0B',
+    borderTopColor: '#262626',
+    backgroundColor: '#080706',
     paddingTop: 10,
     paddingHorizontal: 20,
   },
@@ -99,25 +98,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  wordmarkMark: {
-    width: 23,
-    height: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: '#FBBF24',
-    marginRight: 7,
-  },
-  wordmarkZ: {
-    color: '#0B0B0B',
-    fontSize: 13,
-    fontWeight: '900',
-  },
   wordmarkText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 15,
     fontWeight: '900',
-    letterSpacing: 1.6,
+    letterSpacing: 1.2,
+  },
+  wordmarkGold: {
+    color: '#FBBF24',
   },
   tabButton: {
     minWidth: 60,

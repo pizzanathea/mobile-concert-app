@@ -3,11 +3,11 @@ import { NativeTabs } from 'expo-router/native-tabs';
 export default function AppTabs() {
   return (
     <NativeTabs
-      backgroundColor="#0B0B0B"
-      indicatorColor="#312407"
-      iconColor={{ default: '#A1A1AA', selected: '#FBBF24' }}
+      backgroundColor="#080706"
+      indicatorColor="#2B210B"
+      iconColor={{ default: '#71717A', selected: '#FBBF24' }}
       labelStyle={{
-        default: { color: '#A1A1AA' },
+        default: { color: '#71717A' },
         selected: { color: '#FBBF24' },
       }}>
       <NativeTabs.Trigger name="index">
@@ -29,7 +29,7 @@ export default function AppTabs() {
       <NativeTabs.Trigger name="tickets">
         <NativeTabs.Trigger.Label>Tickets</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/explore.png')}
+          src={require('@/assets/images/tabIcons/tickets.png')}
           renderingMode="template"
         />
       </NativeTabs.Trigger>
@@ -37,7 +37,7 @@ export default function AppTabs() {
       <NativeTabs.Trigger name="profile">
         <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/home.png')}
+          src={require('@/assets/images/tabIcons/profile.png')}
           renderingMode="template"
         />
       </NativeTabs.Trigger>

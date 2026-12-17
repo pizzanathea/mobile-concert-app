@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ArrowRight, CalendarDays, MapPin, QrCode, RefreshCw, Ticket } from 'lucide-react-native';
+import { ArrowUpRight, CalendarDays, MapPin, QrCode, RefreshCw, Ticket } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppBrandHeader } from '@/components/AppBrandHeader';
 import { ApiError, ApiNetworkError } from '@/hooks/services/api';
 import { formatEventDate } from '@/services/events';
 import { fetchTickets, type ApiTicket } from '@/services/tickets';
@@ -42,15 +43,17 @@ export default function TicketsTabScreen() {
     void loadTickets();
   }, [loadTickets]);
 
+  const validCount = tickets.filter((t) => t.status === 'valid').length;
+
   return (
-    <SafeAreaView className="flex-1 bg-[#0B0B0B]" edges={['top', 'left', 'right']}>
+    <SafeAreaView className="flex-1 bg-[#080706]" edges={['top', 'left', 'right']}>
       <StatusBar style="light" />
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 20,
-          paddingTop: 16,
+          paddingTop: 14,
           paddingBottom: Math.max(insets.bottom + 104, 120),
         }}
         refreshControl={
@@ -62,65 +65,69 @@ export default function TicketsTabScreen() {
         }
         showsVerticalScrollIndicator={false}>
         <View className="w-full max-w-[640px]">
-          <View className="mb-7 flex-row items-center justify-between">
-            <View className="flex-row items-center">
-              <View className="mr-2 h-7 w-7 items-center justify-center rounded-full bg-[#FBBF24]">
-                <Text className="text-[15px] font-black text-[#0B0B0B]">Z</Text>
-              </View>
-              <Text className="text-[17px] font-black tracking-[1.5px] text-white">FEST</Text>
-              <View className="ml-3 h-4 w-px bg-[#343434]" />
-              <Text className="ml-3 text-[10px] font-bold tracking-[2px] text-[#A1A1AA]">
-                E-TICKETS
+          <AppBrandHeader
+            section="PASSES"
+            rightSlot={
+              <Pressable
+                accessibilityLabel="Refresh tickets"
+                onPress={() => void loadTickets()}
+                className="h-9 w-9 items-center justify-center border border-white/15 bg-[#121212]">
+                <RefreshCw color="#FBBF24" size={14} />
+              </Pressable>
+            }
+          />
+
+          <View className="mb-6 flex-row items-end justify-between">
+            <View>
+              <Text className="font-mono text-[10px] font-bold uppercase tracking-[2.6px] text-[#FBBF24]">
+                WALLET · {validCount} ACTIVE
+              </Text>
+              <Text className="mt-1 text-[30px] font-black tracking-[-0.8px] text-white">
+                MY PASSES
               </Text>
             </View>
             <Pressable
-              accessibilityLabel="Refresh tickets"
-              className="h-9 w-9 items-center justify-center rounded-full border border-[#303030] bg-[#171717]"
-              onPress={() => void loadTickets()}>
-              <RefreshCw color="#FBBF24" size={15} />
+              onPress={() => router.push('/orders')}
+              className="border-b border-white/25 pb-0.5">
+              <Text className="font-mono text-[10px] font-bold uppercase tracking-[1.4px] text-[#A1A1AA]">
+                ORDER HISTORY ↗
+              </Text>
             </Pressable>
           </View>
 
-          <View className="mb-6">
-            <Text className="text-[10px] font-bold tracking-[2.5px] text-[#FBBF24]">YOUR PASSES</Text>
-            <Text className="mt-1 text-[28px] font-black tracking-[-0.8px] text-white">
-              MY TICKETS
-            </Text>
-          </View>
-
           {loading ? (
-            <View className="items-center rounded-2xl border border-[#282828] bg-[#171717] py-14">
+            <View className="items-center rounded-xl border border-[#242424] bg-[#121212] py-14">
               <ActivityIndicator color="#FBBF24" size="large" />
               <Text className="mt-3 text-[12px] text-[#A1A1AA]">Loading your passes...</Text>
             </View>
           ) : errorMessage ? (
-            <View className="rounded-2xl border border-[#7F1D1D] bg-[#241111] p-5">
+            <View className="rounded-xl border border-[#7F1D1D] bg-[#241111] p-5">
               <Text className="text-[13px] text-[#FCA5A5]">{errorMessage}</Text>
               <Pressable
-                className="mt-4 self-start rounded-xl bg-[#FBBF24] px-4 py-2"
+                className="mt-4 self-start rounded-lg bg-[#FBBF24] px-4 py-2"
                 onPress={() => void loadTickets()}>
-                <Text className="text-[11px] font-extrabold text-[#0B0B0B]">RETRY</Text>
+                <Text className="text-[11px] font-black text-[#080706]">RETRY</Text>
               </Pressable>
             </View>
           ) : tickets.length === 0 ? (
-            <View className="items-center rounded-2xl border border-[#282828] bg-[#171717] px-6 py-12">
-              <View className="h-14 w-14 items-center justify-center rounded-full bg-[#FBBF24]/15">
-                <Ticket color="#FBBF24" size={26} />
+            <View className="items-center rounded-xl border border-[#242424] bg-[#121212] px-6 py-12">
+              <View className="h-14 w-14 items-center justify-center border border-[#FBBF24]/40 bg-[#1B160B]">
+                <Ticket color="#FBBF24" size={24} />
               </View>
-              <Text className="mt-4 text-[16px] font-bold text-white">No tickets issued yet</Text>
+              <Text className="mt-4 text-[16px] font-black text-white">No active passes yet</Text>
               <Text className="mt-1.5 text-center text-[12px] leading-[18px] text-[#A1A1AA]">
-                Your digital passes will appear here once your payment is verified by an admin.
+                Your digital concert passes appear here immediately once payment settles.
               </Text>
-              <View className="mt-5 flex-row gap-3">
+              <View className="mt-6 flex-row gap-3">
                 <Pressable
-                  className="rounded-xl border border-[#303030] px-4 py-2.5"
+                  className="rounded-lg border border-white/20 px-4 py-2.5"
                   onPress={() => router.push('/orders')}>
                   <Text className="text-[11px] font-bold text-white">MY ORDERS</Text>
                 </Pressable>
                 <Pressable
-                  className="rounded-xl bg-[#FBBF24] px-4 py-2.5"
+                  className="rounded-lg bg-[#FBBF24] px-4 py-2.5"
                   onPress={() => router.push('/(tabs)/explore')}>
-                  <Text className="text-[11px] font-extrabold text-[#0B0B0B]">EXPLORE SHOWS</Text>
+                  <Text className="text-[11px] font-black text-[#080706]">EXPLORE SHOWS</Text>
                 </Pressable>
               </View>
             </View>
@@ -131,69 +138,84 @@ export default function TicketsTabScreen() {
                 return (
                   <Pressable
                     key={ticket.id}
-                    className="overflow-hidden rounded-2xl border border-[#282828] bg-[#171717]"
-                    onPress={() => router.push(`/tickets/${ticket.id}`)}>
+                    onPress={() => router.push(`/tickets/${ticket.id}`)}
+                    className={`overflow-hidden rounded-xl border bg-[#121212] ${
+                      isValid ? 'border-[#2E2A1E]' : 'border-[#242424] opacity-75'
+                    }`}>
+                    {/* Top Accent Rail */}
+                    <View className={`h-1 w-full ${isValid ? 'bg-[#FBBF24]' : 'bg-[#3F3F46]'}`} />
+
+                    {/* Pass Upper Body */}
                     <View className="p-5">
                       <View className="flex-row items-center justify-between">
-                        <View className="flex-row items-center gap-2">
-                          <View className="rounded-full border border-[#FBBF24]/40 bg-[#FBBF24]/15 px-3 py-1">
-                            <Text className="text-[10px] font-extrabold tracking-[1.5px] text-[#FBBF24]">
-                              {ticket.category_name ?? 'CONCERT PASS'}
-                            </Text>
-                          </View>
-                          {ticket.seat_label ? (
-                            <View className="rounded-full bg-[#FBBF24] px-2.5 py-1">
-                              <Text className="font-mono text-[10px] font-black tracking-[1px] text-[#0B0B0B]">
-                                SEAT {ticket.seat_label}
-                              </Text>
+                        <View className="border border-[#FBBF24]/45 bg-[#211B0D] px-2.5 py-1">
+                          <Text className="font-mono text-[10px] font-black uppercase tracking-[1.6px] text-[#FBBF24]">
+                            {ticket.category_name ?? 'CONCERT PASS'}
+                          </Text>
+                        </View>
+                        <Text
+                          className={`font-mono text-[10px] font-bold uppercase tracking-[1.5px] ${
+                            isValid ? 'text-[#4ADE80]' : 'text-[#71717A]'
+                          }`}>
+                          {isValid ? '● READY TO SCAN' : ticket.status.toUpperCase()}
+                        </Text>
+                      </View>
+
+                      <View className="mt-4 flex-row items-start justify-between gap-3">
+                        <View className="flex-1">
+                          <Text className="text-[19px] font-black leading-[23px] tracking-[-0.3px] text-white">
+                            {ticket.event?.title ?? 'Concert Ticket'}
+                          </Text>
+                          {ticket.event ? (
+                            <View className="mt-2.5 gap-1.5">
+                              <View className="flex-row items-center">
+                                <CalendarDays color="#FBBF24" size={12} />
+                                <Text className="ml-2 font-mono text-[11px] font-semibold text-[#E4E4E7]">
+                                  {formatEventDate(ticket.event.event_date).label}
+                                </Text>
+                              </View>
+                              <View className="flex-row items-center">
+                                <MapPin color="#71717A" size={12} />
+                                <Text className="ml-2 text-[11px] text-[#A1A1AA]" numberOfLines={1}>
+                                  {ticket.event.location}
+                                </Text>
+                              </View>
                             </View>
                           ) : null}
                         </View>
-                        <View
-                          className={`rounded-full border px-2.5 py-0.5 ${
-                            isValid
-                              ? 'border-[#22C55E]/40 bg-[#22C55E]/15'
-                              : 'border-[#383838] bg-[#242424]'
-                          }`}>
-                          <Text
-                            className={`text-[10px] font-bold uppercase ${
-                              isValid ? 'text-[#4ADE80]' : 'text-[#A1A1AA]'
-                            }`}>
-                            {ticket.status}
-                          </Text>
-                        </View>
+
+                        {/* Prominent Stadium Seat Stub Box */}
+                        {ticket.seat_label ? (
+                          <View className="items-center border border-[#FBBF24]/40 bg-[#080706] px-3 py-2">
+                            <Text className="font-mono text-[8px] font-bold uppercase tracking-[1.8px] text-[#A1A1AA]">
+                              SEAT
+                            </Text>
+                            <Text className="mt-0.5 font-mono text-[15px] font-black tracking-[0.5px] text-[#FBBF24]">
+                              {ticket.seat_label}
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
-
-                      <Text className="mt-3 text-[19px] font-black leading-[24px] text-white">
-                        {ticket.event?.title ?? 'Concert Ticket'}
-                      </Text>
-
-                      {ticket.event ? (
-                        <View className="mt-3 gap-1.5">
-                          <View className="flex-row items-center">
-                            <CalendarDays color="#FBBF24" size={13} />
-                            <Text className="ml-2 text-[12px] font-medium text-[#E4E4E7]">
-                              {formatEventDate(ticket.event.event_date).label}
-                            </Text>
-                          </View>
-                          <View className="flex-row items-center">
-                            <MapPin color="#A1A1AA" size={13} />
-                            <Text className="ml-2 text-[12px] text-[#A1A1AA]">
-                              {ticket.event.location}
-                            </Text>
-                          </View>
-                        </View>
-                      ) : null}
                     </View>
 
-                    <View className="flex-row items-center justify-between border-t border-dashed border-[#303030] bg-[#141414] px-5 py-3.5">
-                      <Text className="font-mono text-[11px] text-[#A1A1AA]">{ticket.code}</Text>
+                    {/* Perforated Tear Line with Side Ticket Notches */}
+                    <View className="relative justify-center">
+                      <View className="border-t border-dashed border-[#303030]" />
+                      <View className="absolute -left-2.5 h-5 w-5 rounded-full border border-[#242424] bg-[#080706]" />
+                      <View className="absolute -right-2.5 h-5 w-5 rounded-full border border-[#242424] bg-[#080706]" />
+                    </View>
+
+                    {/* Lower Stub Action Strip */}
+                    <View className="flex-row items-center justify-between bg-[#0E0D0B] px-5 py-3.5">
+                      <Text className="font-mono text-[11px] tracking-[0.5px] text-[#71717A]">
+                        {ticket.code}
+                      </Text>
                       <View className="flex-row items-center">
-                        <QrCode color="#FBBF24" size={15} />
-                        <Text className="ml-1.5 text-[11px] font-extrabold tracking-[0.8px] text-[#FBBF24]">
-                          OPEN QR
+                        <QrCode color="#FBBF24" size={14} />
+                        <Text className="ml-1.5 font-mono text-[10px] font-black uppercase tracking-[1.4px] text-[#FBBF24]">
+                          OPEN QR PASS
                         </Text>
-                        <ArrowRight color="#FBBF24" size={13} style={{ marginLeft: 4 }} />
+                        <ArrowUpRight color="#FBBF24" size={13} style={{ marginLeft: 4 }} />
                       </View>
                     </View>
                   </Pressable>

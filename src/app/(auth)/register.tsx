@@ -96,13 +96,13 @@ export default function RegisterScreen() {
   return (
     <AuthScreen title="Create Your Account">
       <View
-        className="rounded-[14px] border border-[#DDDDDD] bg-[#EEEEEE] px-5 py-[25px] sm:px-8"
+        className="rounded-[14px] border border-[#262626] bg-[#141414] px-5 py-[25px] sm:px-8"
         style={{
           shadowColor: '#000000',
-          shadowOffset: { width: 0, height: 1 },
-          shadowOpacity: 0.1,
-          shadowRadius: 3,
-          elevation: 2,
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.35,
+          shadowRadius: 14,
+          elevation: 4,
         }}>
         <View className="gap-3">
           <AuthInput
@@ -177,13 +177,20 @@ export default function RegisterScreen() {
             onError={(message) => setFeedback({ type: 'error', message })}
           />
           {feedback ? (
-            <Text
-              className={`text-center text-xs leading-[18px] ${
-                feedback.type === 'error' ? 'text-[#DC2626]' : 'text-[#15803D]'
-              }`}
-              accessibilityLiveRegion="polite">
-              {feedback.message}
-            </Text>
+            <View
+              className={`mt-2 rounded-lg border px-3.5 py-2.5 ${
+                feedback.type === 'error'
+                  ? 'border-[#7F1D1D] bg-[#241111]'
+                  : 'border-[#14532D] bg-[#0F2418]'
+              }`}>
+              <Text
+                className={`text-center text-xs leading-[18px] ${
+                  feedback.type === 'error' ? 'text-[#FCA5A5]' : 'text-[#86EFAC]'
+                }`}
+                accessibilityLiveRegion="polite">
+                {feedback.message}
+              </Text>
+            </View>
           ) : null}
         </View>
       </View>

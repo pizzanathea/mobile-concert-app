@@ -4,20 +4,20 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
   ArrowRight,
+  ArrowUpRight,
   CalendarDays,
   Compass,
   MapPin,
+  QrCode,
   Receipt,
-  Sparkles,
   Ticket,
-  User,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getCachedUser, isSignedIn, type AuthUser } from '@/services/auth';
+import { AppBrandHeader } from '@/components/AppBrandHeader';
 import {
   estimateReadMinutes,
   fetchArticles,
@@ -25,9 +25,10 @@ import {
   getArticleCover,
   type ApiArticle,
 } from '@/services/articles';
+import { getCachedUser, isSignedIn, type AuthUser } from '@/services/auth';
 import { fetchEvents, formatEventDate, formatIdr, getEventImage, type ApiEvent } from '@/services/events';
 import { fetchOrders } from '@/services/orders';
-import { fetchTickets } from '@/services/tickets';
+import { fetchTickets, type ApiTicket } from '@/services/tickets';
 
 function getMinPrice(ev: ApiEvent): number {
   const prices = (ev.ticket_categories ?? [])
@@ -42,7 +43,7 @@ export default function HomeTabScreen() {
   const [signedIn, setSignedIn] = useState(false);
   const [events, setEvents] = useState<ApiEvent[]>([]);
   const [articles, setArticles] = useState<ApiArticle[]>([]);
-  const [ticketCount, setTicketCount] = useState<number>(0);
+  const [activeTickets, setActiveTickets] = useState<ApiTicket[]>([]);
   const [orderCount, setOrderCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -60,7 +61,10 @@ export default function HomeTabScreen() {
       if (hasSession) {
         const [ordersRes, ticketsRes] = await Promise.allSettled([fetchOrders(), fetchTickets()]);
         if (ordersRes.status === 'fulfilled') setOrderCount(ordersRes.value.length);
-        if (ticketsRes.status === 'fulfilled') setTicketCount(ticketsRes.value.length);
+        if (ticketsRes.status === 'fulfilled') setActiveTickets(ticketsRes.value);
+      } else {
+        setOrderCount(0);
+        setActiveTickets([]);
       }
     } catch {
       setEvents([]);
@@ -77,16 +81,17 @@ export default function HomeTabScreen() {
 
   const featured = events[0] ?? null;
   const upcoming = events.slice(1);
+  const nextValidPass = activeTickets.find((t) => t.status === 'valid') ?? activeTickets[0] ?? null;
 
   return (
-    <SafeAreaView className="flex-1 bg-[#0B0B0B]" edges={['top', 'left', 'right']}>
+    <SafeAreaView className="flex-1 bg-[#080706]" edges={['top', 'left', 'right']}>
       <StatusBar style="light" />
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 20,
-          paddingTop: 16,
+          paddingTop: 14,
           paddingBottom: Math.max(insets.bottom + 104, 120),
         }}
         refreshControl={
@@ -98,151 +103,197 @@ export default function HomeTabScreen() {
         }
         showsVerticalScrollIndicator={false}>
         <View className="w-full max-w-[640px]">
-          <View className="mb-8 flex-row items-center justify-between">
-            <View className="flex-row items-center">
-              <View className="mr-2 h-7 w-7 items-center justify-center rounded-full bg-[#FBBF24]">
-                <Text className="text-[15px] font-black text-[#0B0B0B]">Z</Text>
-              </View>
-              <Text className="text-[17px] font-black tracking-[1.5px] text-white">FEST</Text>
-              <View className="ml-3 h-4 w-px bg-[#343434]" />
-              <Text className="ml-3 text-[10px] font-bold tracking-[2px] text-[#A1A1AA]">HOME</Text>
-            </View>
-            <Pressable
-              className="flex-row items-center rounded-full border border-[#303030] bg-[#171717] px-3 py-1.5"
-              onPress={() => router.push('/(tabs)/profile')}>
-              <User color="#FBBF24" size={13} />
-              <Text className="ml-1.5 text-[11px] font-semibold text-white">
-                {user ? user.name.split(' ')[0] : 'GUEST'}
-              </Text>
-            </Pressable>
-          </View>
+          <AppBrandHeader
+            section="HOME"
+            rightSlot={
+              <Pressable
+                onPress={() => router.push(signedIn ? '/(tabs)/profile' : '/(auth)/login')}
+                className="flex-row items-center border border-white/15 bg-[#121212] px-3 py-1.5">
+                <Text className="font-mono text-[10px] font-bold uppercase tracking-[1.2px] text-white">
+                  {user ? user.name.split(' ')[0] : 'SIGN IN'}
+                </Text>
+                <ArrowUpRight color="#FBBF24" size={12} style={{ marginLeft: 4 }} />
+              </Pressable>
+            }
+          />
 
-          <Animated.View entering={FadeInDown.duration(380)}>
-            <Text className="mb-2 text-[10px] font-bold tracking-[3px] text-[#FBBF24]">
-              LIVE MUSIC PASS
+          {/* Editorial Headline */}
+          <Animated.View entering={FadeInDown.duration(360)}>
+            <Text className="font-mono text-[10px] font-bold uppercase tracking-[2.8px] text-[#FBBF24]">
+              Z FEST 2026 · LIVE PASS
             </Text>
-            <Text className="text-[32px] font-black leading-[36px] tracking-[-1px] text-white">
+            <Text className="mt-2 text-[32px] font-black leading-[35px] tracking-[-1px] text-white">
               {user
-                ? `READY FOR\nTHE STAGE, ${user.name.split(' ')[0].toUpperCase()}?`
-                : 'EXPERIENCE\nTHE LIVE SOUND.'}
-            </Text>
-            <Text className="mt-2.5 text-[13px] leading-[20px] text-[#A1A1AA]">
-              Book official concert passes, track your payments, and enter with your digital QR ticket.
+                ? `READY FOR THE STAGE,\n${user.name.split(' ')[0].toUpperCase()}?`
+                : 'EXPERIENCE THE\nSTADIUM SOUND.'}
             </Text>
           </Animated.View>
 
+          {/* Compact Member Pass & Orders Bar */}
           {signedIn ? (
-            <Animated.View className="mt-6 flex-row gap-3" entering={FadeInDown.duration(380).delay(40)}>
-              <Pressable
-                className="flex-1 rounded-2xl border border-[#282828] bg-[#171717] p-4"
-                onPress={() => router.push('/(tabs)/tickets')}>
-                <View className="flex-row items-center justify-between">
+            <Animated.View className="mt-5 gap-3" entering={FadeInDown.duration(380).delay(40)}>
+              <View className="flex-row gap-2.5">
+                <Pressable
+                  className="flex-1 flex-row items-center justify-between rounded-xl border border-[#242424] bg-[#121212] px-4 py-3"
+                  onPress={() => router.push('/(tabs)/tickets')}>
+                  <View>
+                    <Text className="font-mono text-[9px] font-bold uppercase tracking-[1.6px] text-[#71717A]">
+                      E-TICKETS
+                    </Text>
+                    <Text className="mt-0.5 text-[20px] font-black text-[#FBBF24]">
+                      {String(activeTickets.length).padStart(2, '0')}
+                    </Text>
+                  </View>
                   <Ticket color="#FBBF24" size={18} />
-                  <ArrowRight color="#52525B" size={14} />
-                </View>
-                <Text className="mt-3 text-[24px] font-black text-white">{ticketCount}</Text>
-                <Text className="text-[11px] font-semibold text-[#A1A1AA]">Active Tickets</Text>
-              </Pressable>
-              <Pressable
-                className="flex-1 rounded-2xl border border-[#282828] bg-[#171717] p-4"
-                onPress={() => router.push('/orders')}>
-                <View className="flex-row items-center justify-between">
-                  <Receipt color="#FBBF24" size={18} />
-                  <ArrowRight color="#52525B" size={14} />
-                </View>
-                <Text className="mt-3 text-[24px] font-black text-white">{orderCount}</Text>
-                <Text className="text-[11px] font-semibold text-[#A1A1AA]">Total Orders</Text>
-              </Pressable>
+                </Pressable>
+
+                <Pressable
+                  className="flex-1 flex-row items-center justify-between rounded-xl border border-[#242424] bg-[#121212] px-4 py-3"
+                  onPress={() => router.push('/orders')}>
+                  <View>
+                    <Text className="font-mono text-[9px] font-bold uppercase tracking-[1.6px] text-[#71717A]">
+                      ORDERS
+                    </Text>
+                    <Text className="mt-0.5 text-[20px] font-black text-white">
+                      {String(orderCount).padStart(2, '0')}
+                    </Text>
+                  </View>
+                  <Receipt color="#A1A1AA" size={18} />
+                </Pressable>
+              </View>
+
+              {/* Quick Active Boarding Stub Preview */}
+              {nextValidPass ? (
+                <Pressable
+                  onPress={() => router.push(`/tickets/${nextValidPass.id}`)}
+                  className="overflow-hidden rounded-xl border border-[#FBBF24]/40 bg-[#14120C]">
+                  <View className="flex-row items-center justify-between px-4 py-3.5">
+                    <View className="flex-1 pr-3">
+                      <View className="flex-row items-center gap-2">
+                        <Text className="font-mono text-[9px] font-bold uppercase tracking-[1.8px] text-[#4ADE80]">
+                          {nextValidPass.status === 'valid' ? '● READY TO SCAN' : nextValidPass.status.toUpperCase()}
+                        </Text>
+                        {nextValidPass.seat_label ? (
+                          <Text className="font-mono text-[10px] font-black text-[#FBBF24]">
+                            SEAT {nextValidPass.seat_label}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        className="mt-1 text-[15px] font-black text-white">
+                        {nextValidPass.event?.title ?? 'Your Concert Pass'}
+                      </Text>
+                      <Text className="mt-0.5 font-mono text-[10px] text-[#A1A1AA]">
+                        {nextValidPass.category_name ?? 'PASS'} · {nextValidPass.code}
+                      </Text>
+                    </View>
+                    <View className="items-center justify-center rounded-lg bg-[#FBBF24] px-3 py-2.5">
+                      <QrCode color="#080706" size={18} />
+                      <Text className="mt-1 text-[9px] font-black tracking-[1px] text-[#080706]">
+                        QR
+                      </Text>
+                    </View>
+                  </View>
+                </Pressable>
+              ) : null}
             </Animated.View>
           ) : null}
 
-          <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(70)}>
+          {/* Featured Concert Poster Hero */}
+          <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(80)}>
             <View className="mb-3 flex-row items-center justify-between">
-              <Text className="text-[10px] font-bold tracking-[2px] text-[#FBBF24]">SPOTLIGHT SHOW</Text>
-              <Pressable onPress={() => router.push('/(tabs)/explore')}>
-                <Text className="text-[11px] font-bold text-[#A1A1AA]">SEE ALL</Text>
+              <Text className="font-mono text-[10px] font-bold uppercase tracking-[2.4px] text-[#FBBF24]">
+                FEATURED CONCERT
+              </Text>
+              <Pressable
+                onPress={() => router.push('/(tabs)/explore')}
+                className="flex-row items-center">
+                <Text className="text-[11px] font-bold text-[#A1A1AA]">See All</Text>
+                <ArrowRight color="#A1A1AA" size={12} style={{ marginLeft: 4 }} />
               </Pressable>
             </View>
 
             {loading ? (
-              <View className="h-[220px] items-center justify-center rounded-2xl border border-[#282828] bg-[#171717]">
+              <View className="h-[260px] items-center justify-center rounded-xl border border-[#242424] bg-[#121212]">
                 <ActivityIndicator color="#FBBF24" />
               </View>
             ) : featured ? (
               <Pressable
-                className="overflow-hidden rounded-2xl border border-[#282828] bg-[#171717]"
+                className="overflow-hidden rounded-xl border border-[#2C2C2C] bg-[#121212]"
                 onPress={() => router.push(`/event/${featured.id}`)}>
-                <View className="h-[220px]">
+                <View className="h-[230px]">
                   <Image
                     contentFit="cover"
                     source={{ uri: getEventImage(featured.image) }}
                     style={StyleSheet.absoluteFill}
-                    transition={250}
+                    transition={240}
                   />
                   <LinearGradient
-                    colors={['rgba(11,11,11,0.1)', 'rgba(11,11,11,0.35)', '#171717']}
-                    locations={[0, 0.5, 1]}
+                    colors={['rgba(8,7,6,0.12)', 'rgba(8,7,6,0.52)', '#121212']}
+                    locations={[0, 0.58, 1]}
                     style={StyleSheet.absoluteFill}
                   />
-                  <View className="absolute left-4 top-4 flex-row items-center rounded-full border border-white/15 bg-black/60 px-3 py-1">
-                    <Sparkles color="#FBBF24" size={12} />
-                    <Text className="ml-1.5 text-[9px] font-bold tracking-[1.5px] text-white">
-                      {featured.sales_status === 'open' ? 'ON SALE NOW' : 'UPCOMING'}
+                  <View className="absolute left-4 top-4 bg-[#080706]/90 px-2.5 py-1">
+                    <Text className="font-mono text-[9px] font-black uppercase tracking-[1.8px] text-[#FBBF24]">
+                      {featured.sales_status === 'open' ? 'TICKETS ON SALE' : featured.sales_status.toUpperCase()}
                     </Text>
                   </View>
-                  <View className="absolute bottom-4 left-4 right-4">
-                    <Text className="text-[22px] font-black leading-[26px] text-white">
+                  <View className="absolute bottom-3 left-4 right-4">
+                    <Text className="text-[23px] font-black leading-[26px] tracking-[-0.5px] text-white">
                       {featured.title}
                     </Text>
-                    <View className="mt-2 flex-row flex-wrap items-center gap-x-4 gap-y-1">
+                    <View className="mt-2 flex-row flex-wrap items-center gap-3">
                       <View className="flex-row items-center">
-                        <CalendarDays color="#FBBF24" size={13} />
-                        <Text className="ml-1.5 text-[11px] font-semibold text-[#E4E4E7]">
+                        <CalendarDays color="#FBBF24" size={12} />
+                        <Text className="ml-1.5 font-mono text-[11px] font-bold text-[#E4E4E7]">
                           {formatEventDate(featured.event_date).label}
                         </Text>
                       </View>
                       <View className="flex-row items-center">
-                        <MapPin color="#FBBF24" size={13} />
-                        <Text className="ml-1.5 text-[11px] text-[#A1A1AA]" numberOfLines={1}>
+                        <MapPin color="#A1A1AA" size={12} />
+                        <Text className="ml-1 text-[11px] text-[#A1A1AA]" numberOfLines={1}>
                           {featured.location}
                         </Text>
                       </View>
                     </View>
                   </View>
                 </View>
-                <View className="flex-row items-center justify-between border-t border-[#262626] px-4 py-3.5">
+
+                <View className="flex-row items-center justify-between border-t border-white/10 px-4 py-3.5">
                   <View>
-                    <Text className="text-[9px] font-bold tracking-[1.5px] text-[#A1A1AA]">
+                    <Text className="font-mono text-[9px] uppercase tracking-[1.4px] text-[#71717A]">
                       STARTING FROM
                     </Text>
-                    <Text className="mt-0.5 text-[15px] font-black text-[#FBBF24]">
-                      {getMinPrice(featured) > 0 ? formatIdr(getMinPrice(featured)) : 'View Categories'}
+                    <Text className="mt-0.5 text-[16px] font-black text-white">
+                      {getMinPrice(featured) > 0 ? formatIdr(getMinPrice(featured)) : 'TBA'}
                     </Text>
                   </View>
-                  <View className="flex-row items-center rounded-xl bg-[#FBBF24] px-3.5 py-2">
-                    <Text className="text-[11px] font-extrabold tracking-[0.8px] text-[#0B0B0B]">
-                      BOOK NOW
+                  <View className="flex-row items-center rounded-lg bg-[#FBBF24] px-4 py-2.5">
+                    <Text className="text-[11px] font-black tracking-[1.2px] text-[#080706]">
+                      GET TICKETS
                     </Text>
-                    <ArrowRight color="#0B0B0B" size={14} style={{ marginLeft: 6 }} />
+                    <ArrowRight color="#080706" size={13} style={{ marginLeft: 5 }} />
                   </View>
                 </View>
               </Pressable>
             ) : (
               <Pressable
-                className="items-center rounded-2xl border border-[#282828] bg-[#171717] px-5 py-8"
+                className="items-center rounded-xl border border-[#242424] bg-[#121212] px-5 py-9"
                 onPress={() => router.push('/(tabs)/explore')}>
-                <Compass color="#FBBF24" size={26} />
+                <Compass color="#FBBF24" size={24} />
                 <Text className="mt-3 text-[15px] font-bold text-white">Browse Live Concerts</Text>
                 <Text className="mt-1 text-center text-[12px] text-[#A1A1AA]">
-                  Tap here to explore upcoming shows and available tickets.
+                  Explore upcoming shows, stadium seat maps, and official passes.
                 </Text>
               </Pressable>
             )}
           </Animated.View>
 
+          {/* Upcoming Shows */}
           {upcoming.length > 0 ? (
-            <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(110)}>
-              <Text className="mb-3 text-[10px] font-bold tracking-[2px] text-[#FBBF24]">
+            <Animated.View className="mt-8" entering={FadeInDown.duration(400).delay(110)}>
+              <Text className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[2.4px] text-[#FBBF24]">
                 UPCOMING SHOWS
               </Text>
               <View className="gap-3">
@@ -251,17 +302,17 @@ export default function HomeTabScreen() {
                   return (
                     <Pressable
                       key={ev.id}
-                      className="flex-row overflow-hidden rounded-2xl border border-[#282828] bg-[#171717]"
+                      className="flex-row overflow-hidden rounded-xl border border-[#242424] bg-[#121212]"
                       onPress={() => router.push(`/event/${ev.id}`)}>
                       <Image
                         contentFit="cover"
                         source={{ uri: getEventImage(ev.image) }}
-                        style={{ width: 96, height: 108, backgroundColor: '#242424' }}
+                        style={{ width: 96, height: 106, backgroundColor: '#1C1C1C' }}
                         transition={200}
                       />
                       <View className="flex-1 justify-between p-3.5">
                         <View>
-                          <Text className="text-[10px] font-bold tracking-[1.5px] text-[#FBBF24]">
+                          <Text className="font-mono text-[10px] font-bold tracking-[1.4px] text-[#FBBF24]">
                             {formatEventDate(ev.event_date).label}
                           </Text>
                           <Text className="mt-0.5 text-[15px] font-black text-white" numberOfLines={1}>
@@ -271,11 +322,11 @@ export default function HomeTabScreen() {
                             {ev.location}
                           </Text>
                         </View>
-                        <View className="mt-2 flex-row items-center justify-between">
+                        <View className="mt-2 flex-row items-center justify-between border-t border-white/5 pt-2">
                           <Text className="text-[12px] font-extrabold text-white">
                             {price > 0 ? formatIdr(price) : 'TBA'}
                           </Text>
-                          <ArrowRight color="#FBBF24" size={14} />
+                          <ArrowUpRight color="#FBBF24" size={14} />
                         </View>
                       </View>
                     </Pressable>
@@ -285,14 +336,15 @@ export default function HomeTabScreen() {
             </Animated.View>
           ) : null}
 
+          {/* Festival Articles */}
           {articles.length > 0 ? (
-            <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(125)}>
+            <Animated.View className="mt-8" entering={FadeInDown.duration(400).delay(140)}>
               <View className="mb-3 flex-row items-center justify-between">
-                <Text className="text-[10px] font-bold tracking-[2px] text-[#FBBF24]">
+                <Text className="font-mono text-[10px] font-bold uppercase tracking-[2.4px] text-[#FBBF24]">
                   FESTIVAL ARTICLES
                 </Text>
-                <Text className="text-[10px] font-semibold text-[#71717A]">
-                  {articles.length} stories
+                <Text className="font-mono text-[10px] text-[#71717A]">
+                  {String(articles.length).padStart(2, '0')} STORIES
                 </Text>
               </View>
               <ScrollView
@@ -302,22 +354,22 @@ export default function HomeTabScreen() {
                 {articles.map((article) => (
                   <Pressable
                     key={article.id}
-                    className="w-[248px] overflow-hidden rounded-2xl border border-[#282828] bg-[#171717]"
+                    className="w-[252px] overflow-hidden rounded-xl border border-[#242424] bg-[#121212]"
                     onPress={() =>
                       router.push({
                         pathname: '/articles/[slug]',
                         params: { slug: article.slug },
                       })
                     }>
-                    <View className="h-[124px] w-full bg-[#242424]">
+                    <View className="h-[126px] w-full bg-[#1C1C1C]">
                       <Image
                         contentFit="cover"
                         source={{ uri: getArticleCover(article.cover_image) }}
                         style={StyleSheet.absoluteFill}
                         transition={200}
                       />
-                      <View className="absolute left-3 top-3 bg-[#0B0B0B]/85 px-2 py-0.5">
-                        <Text className="text-[9px] font-extrabold uppercase tracking-[1.5px] text-[#FBBF24]">
+                      <View className="absolute left-3 top-3 bg-[#080706]/90 px-2 py-0.5">
+                        <Text className="font-mono text-[9px] font-bold uppercase tracking-[1.5px] text-[#FBBF24]">
                           {article.category}
                         </Text>
                       </View>
@@ -328,15 +380,15 @@ export default function HomeTabScreen() {
                         {estimateReadMinutes(article.content)} min read
                       </Text>
                       <Text
-                        className="mt-1.5 text-[14px] font-extrabold leading-[19px] text-white"
+                        className="mt-1.5 text-[14px] font-black leading-[19px] text-white"
                         numberOfLines={2}>
                         {article.title}
                       </Text>
-                      <View className="mt-2.5 flex-row items-center">
-                        <Text className="text-[10px] font-bold uppercase tracking-[1px] text-[#FBBF24]">
+                      <View className="mt-3 flex-row items-center justify-between border-t border-white/5 pt-2.5">
+                        <Text className="text-[10px] font-bold uppercase tracking-[1.2px] text-[#FBBF24]">
                           READ STORY
                         </Text>
-                        <ArrowRight color="#FBBF24" size={12} style={{ marginLeft: 5 }} />
+                        <ArrowUpRight color="#FBBF24" size={13} />
                       </View>
                     </View>
                   </Pressable>
@@ -344,58 +396,6 @@ export default function HomeTabScreen() {
               </ScrollView>
             </Animated.View>
           ) : null}
-
-          <Animated.View className="mt-7" entering={FadeInDown.duration(400).delay(140)}>
-            <Text className="mb-3 text-[10px] font-bold tracking-[2px] text-[#FBBF24]">
-              QUICK ACCESS
-            </Text>
-            <View className="gap-3">
-              <Pressable
-                className="flex-row items-center rounded-2xl border border-[#282828] bg-[#171717] p-4"
-                onPress={() => router.push('/(tabs)/explore')}>
-                <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FBBF24]/15">
-                  <Compass color="#FBBF24" size={20} />
-                </View>
-                <View className="ml-3.5 flex-1">
-                  <Text className="text-[14px] font-bold text-white">Explore Concerts</Text>
-                  <Text className="mt-0.5 text-[12px] text-[#A1A1AA]">
-                    Search shows, lineups, and ticket tiers
-                  </Text>
-                </View>
-                <ArrowRight color="#71717A" size={16} />
-              </Pressable>
-
-              <Pressable
-                className="flex-row items-center rounded-2xl border border-[#282828] bg-[#171717] p-4"
-                onPress={() => router.push('/orders')}>
-                <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FBBF24]/15">
-                  <Receipt color="#FBBF24" size={20} />
-                </View>
-                <View className="ml-3.5 flex-1">
-                  <Text className="text-[14px] font-bold text-white">My Orders &amp; Payments</Text>
-                  <Text className="mt-0.5 text-[12px] text-[#A1A1AA]">
-                    Track bookings and Midtrans payment status
-                  </Text>
-                </View>
-                <ArrowRight color="#71717A" size={16} />
-              </Pressable>
-
-              <Pressable
-                className="flex-row items-center rounded-2xl border border-[#282828] bg-[#171717] p-4"
-                onPress={() => router.push('/(tabs)/tickets')}>
-                <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FBBF24]/15">
-                  <Ticket color="#FBBF24" size={20} />
-                </View>
-                <View className="ml-3.5 flex-1">
-                  <Text className="text-[14px] font-bold text-white">My E-Tickets &amp; QR</Text>
-                  <Text className="mt-0.5 text-[12px] text-[#A1A1AA]">
-                    Access verified passes ready for gate scan
-                  </Text>
-                </View>
-                <ArrowRight color="#71717A" size={16} />
-              </Pressable>
-            </View>
-          </Animated.View>
         </View>
       </ScrollView>
     </SafeAreaView>

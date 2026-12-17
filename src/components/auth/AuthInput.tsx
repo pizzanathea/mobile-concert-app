@@ -1,12 +1,6 @@
 import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Text, TextInput, View, type TextInputProps } from 'react-native';
-import Animated, {
-  Easing,
-  interpolateColor,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { AuthColors } from './theme';
 
@@ -32,11 +26,12 @@ export function AuthInput({
 }: AuthInputProps) {
   const [focused, setFocused] = useState(false);
   const focusProgress = useSharedValue(0);
+
   const animatedBorderStyle = useAnimatedStyle(() => ({
-    borderColor: interpolateColor(
+    borderBottomColor: interpolateColor(
       focusProgress.get(),
       [0, 1],
-      [error ? AuthColors.error : AuthColors.border, AuthColors.primary]
+      [AuthColors.border, AuthColors.primary],
     ),
   }));
 
@@ -56,9 +51,9 @@ export function AuthInput({
     <View>
       <Animated.View
         className="relative h-12 flex-row items-center border-b bg-transparent"
-        style={[animatedBorderStyle, error && !focused && { borderColor: AuthColors.error }]}>
+        style={[animatedBorderStyle, error && !focused && { borderBottomColor: AuthColors.error }]}>
         <Text
-          className="w-[74px] shrink-0 text-[12px] leading-4 text-[#777777]"
+          className="w-[74px] shrink-0 text-[12px] leading-4 text-[#8E8E93]"
           style={{ fontFamily: 'Arial' }}>
           {label}
         </Text>
@@ -91,7 +86,7 @@ export function AuthInput({
         </View>
       </Animated.View>
       {error ? (
-        <Text className="mt-1 text-xs text-[#DC2626]" accessibilityLiveRegion="polite">
+        <Text className="mt-1 text-xs text-[#F87171]" accessibilityLiveRegion="polite">
           {error}
         </Text>
       ) : null}

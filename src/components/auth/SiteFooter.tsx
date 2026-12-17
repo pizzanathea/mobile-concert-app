@@ -2,7 +2,7 @@ import { Text, View } from 'react-native';
 
 export function SiteFooter() {
   return (
-    <View className="w-full bg-[#080500] px-5 py-3">
+    <View className="w-full border-t border-white/10 bg-[#050504] px-5 py-3">
       <View className="min-h-8 w-full max-w-[870px] flex-row flex-wrap items-center justify-between gap-x-6 gap-y-3 self-center">
         <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
           <Text

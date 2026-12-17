@@ -33,6 +33,7 @@ import {
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppBrandHeader } from '@/components/AppBrandHeader';
 import { ApiError, ApiNetworkError } from '@/hooks/services/api';
 import {
   fetchEvents,
@@ -169,14 +170,14 @@ export default function ExploreScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-[#0B0B0B]" edges={['top', 'left', 'right']}>
+    <SafeAreaView className="flex-1 bg-[#080706]" edges={['top', 'left', 'right']}>
       <StatusBar style="light" />
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           alignItems: 'center',
           paddingHorizontal: 20,
-          paddingTop: 16,
+          paddingTop: 14,
           paddingBottom: Math.max(insets.bottom + 104, 120),
         }}
         keyboardShouldPersistTaps="handled"
@@ -189,25 +190,20 @@ export default function ExploreScreen() {
         }
         showsVerticalScrollIndicator={false}>
         <View className="w-full max-w-[640px]">
-          <View className="mb-9 flex-row items-center justify-between">
-            <View className="flex-row items-center">
-              <View className="mr-2 h-7 w-7 items-center justify-center rounded-full bg-[#FBBF24]">
-                <Text className="text-[15px] font-black text-[#0B0B0B]">Z</Text>
+          <AppBrandHeader
+            section="DISCOVER"
+            rightSlot={
+              <View
+                accessibilityLabel="Current city: Jakarta"
+                accessible
+                className="flex-row items-center border border-white/15 bg-[#121212] px-3 py-1.5">
+                <MapPin color="#FBBF24" size={12} />
+                <Text className="ml-1.5 font-mono text-[10px] font-bold tracking-[1.2px] text-white">
+                  JAKARTA
+                </Text>
               </View>
-              <Text className="text-[17px] font-black tracking-[1.5px] text-white">FEST</Text>
-              <View className="ml-3 h-4 w-px bg-[#343434]" />
-              <Text className="ml-3 text-[10px] font-bold tracking-[2px] text-[#A1A1AA]">
-                DISCOVER
-              </Text>
-            </View>
-            <View
-              accessibilityLabel="Current city: Jakarta"
-              accessible
-              className="flex-row items-center rounded-full border border-[#303030] px-3 py-2">
-              <MapPin color="#FBBF24" size={14} />
-              <Text className="ml-1.5 text-[11px] font-semibold text-white">JAKARTA</Text>
-            </View>
-          </View>
+            }
+          />
 
           <Animated.View entering={FadeInDown.duration(420)}>
             <View className="mb-5">
