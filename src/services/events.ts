@@ -9,6 +9,13 @@ export type ApiArtist = {
   origin?: string | null;
   instagram_url?: string | null;
   spotify_url?: string | null;
+  events?: {
+    id: number;
+    title: string;
+    event_date?: string;
+    location?: string;
+    status?: string;
+  }[] | null;
 };
 
 export type ApiTicketCategory = {
@@ -48,15 +55,15 @@ export function formatIdr(value: number | string): string {
   }).format(numeric);
 }
 
-export function formatEventDate(isoDate: string): { label: string; month: string } {
+export function formatEventDate(isoDate: string): { label: string; day: string; month: string } {
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) {
-    return { label: isoDate, month: 'ALL' };
+    return { label: isoDate, day: '--', month: 'ALL' };
   }
   const day = String(parsed.getUTCDate()).padStart(2, '0');
   const month = MONTH_NAMES[parsed.getUTCMonth()] ?? 'ALL';
   const year = parsed.getUTCFullYear();
-  return { label: `${day} ${month} ${year}`, month };
+  return { label: `${day} ${month} ${year}`, day, month };
 }
 
 export function formatStartTime(isoTime?: string | null): string | null {
@@ -79,6 +86,11 @@ export function getArtistPhoto(photo?: string | null): string | null {
 export async function fetchEvents(search?: string): Promise<ApiEvent[]> {
   const query = search?.trim() ? `?q=${encodeURIComponent(search.trim())}&per_page=50` : '?per_page=50';
   const envelope = await apiRequest<ApiEvent[]>(`/events${query}`, { auth: false });
+  return Array.isArray(envelope.data) ? envelope.data : [];
+}
+
+export async function fetchArtists(): Promise<ApiArtist[]> {
+  const envelope = await apiRequest<ApiArtist[]>('/artists?per_page=20', { auth: false });
   return Array.isArray(envelope.data) ? envelope.data : [];
 }
 

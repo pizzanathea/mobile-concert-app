@@ -138,7 +138,8 @@ export default function TicketsTabScreen() {
               </View>
             </View>
           ) : (
-            <Animated.View className="gap-4" entering={FadeInDown.duration(360)}>
+            <Animated.View entering={FadeInDown.duration(360)}>
+              <View className="gap-4">
               {tickets.map((ticket) => {
                 const isValid = ticket.status === 'valid';
                 return (
@@ -227,6 +228,7 @@ export default function TicketsTabScreen() {
                   </Pressable>
                 );
               })}
+              </View>
             </Animated.View>
           )}
         </View>

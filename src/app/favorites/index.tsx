@@ -167,7 +167,8 @@ export default function FavoritesScreen() {
               </Pressable>
             </View>
           ) : (
-            <Animated.View className="gap-3.5" entering={FadeInDown.duration(320)}>
+            <Animated.View entering={FadeInDown.duration(320)}>
+              <View className="gap-3.5">
               {events.map((event) => {
                 const dateInfo = formatEventDate(event.event_date);
                 const minPrice = getMinPrice(event);
@@ -232,6 +233,7 @@ export default function FavoritesScreen() {
                   </View>
                 );
               })}
+              </View>
             </Animated.View>
           )}
         </View>
