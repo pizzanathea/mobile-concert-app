@@ -480,126 +480,126 @@ export default function ExploreScreen() {
                 </View>
 
                 {/* Dribbble Cinematic Featured Poster Card */}
-                <Pressable
-                  accessibilityLabel={`View ${featuredConcert.title}`}
-                  accessibilityRole="button"
-                  onPress={() => openConcert(featuredConcert)}
-                  className="overflow-hidden rounded-[24px] bg-[#141311] active:opacity-95"
+                <View
+                  className="relative overflow-hidden rounded-[24px] bg-[#141311]"
                   style={{ height: 326 }}>
-                  <Image
-                    accessibilityLabel="Live concert stage"
-                    contentFit="cover"
-                    source={{ uri: featuredConcert.image }}
-                    style={StyleSheet.absoluteFill}
-                    transition={260}
-                  />
-                  <LinearGradient
-                    colors={['rgba(8,7,6,0.12)', 'rgba(8,7,6,0.38)', 'rgba(8,7,6,0.96)']}
-                    locations={[0, 0.48, 1]}
-                    style={StyleSheet.absoluteFill}
-                  />
+                  <Pressable
+                    accessibilityLabel={`View ${featuredConcert.title}`}
+                    accessibilityRole="button"
+                    onPress={() => openConcert(featuredConcert)}
+                    className="flex-1 active:opacity-95">
+                    <Image
+                      accessibilityLabel="Live concert stage"
+                      contentFit="cover"
+                      source={{ uri: featuredConcert.image }}
+                      style={StyleSheet.absoluteFill}
+                      transition={260}
+                    />
+                    <LinearGradient
+                      colors={['rgba(8,7,6,0.12)', 'rgba(8,7,6,0.38)', 'rgba(8,7,6,0.96)']}
+                      locations={[0, 0.48, 1]}
+                      style={StyleSheet.absoluteFill}
+                    />
 
-                  {/* Top Glass Date Tile + Heart */}
-                  <View className="flex-row items-start justify-between p-4">
-                    <View className="items-center rounded-2xl border border-white/15 bg-black/60 px-3 py-1.5">
-                      <Text className="text-[16px] font-black leading-[19px] text-white">
-                        {featuredConcert.day}
-                      </Text>
-                      <Text className="font-mono text-[9px] font-bold tracking-[1.2px] text-[#FBBF24]">
-                        {featuredConcert.month}
-                      </Text>
+                    {/* Top Glass Date Tile */}
+                    <View className="flex-row items-start justify-between p-4">
+                      <View className="items-center rounded-2xl border border-white/15 bg-black/60 px-3 py-1.5">
+                        <Text className="text-[16px] font-black leading-[19px] text-white">
+                          {featuredConcert.day}
+                        </Text>
+                        <Text className="font-mono text-[9px] font-bold tracking-[1.2px] text-[#FBBF24]">
+                          {featuredConcert.month}
+                        </Text>
+                      </View>
                     </View>
 
-                    <Pressable
-                      accessibilityLabel={
-                        favorites.includes(featuredConcert.id)
-                          ? 'Remove featured concert from favorites'
-                          : 'Save featured concert'
-                      }
-                      accessibilityRole="button"
-                      hitSlop={8}
-                      onPress={(event) => {
-                        event.stopPropagation();
-                        toggleFavorite(featuredConcert.id);
-                      }}
-                      className="h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/55 active:opacity-80">
-                      <Heart
-                        color={favorites.includes(featuredConcert.id) ? '#FBBF24' : '#FFFFFF'}
-                        fill={favorites.includes(featuredConcert.id) ? '#FBBF24' : 'transparent'}
-                        size={17}
-                      />
-                    </Pressable>
-                  </View>
+                    {/* Bottom Poster Details */}
+                    <View className="mt-auto px-5 pb-5">
+                      <View className="flex-row items-center">
+                        <Text className="font-mono text-[10px] font-bold uppercase tracking-[1.8px] text-[#FBBF24]">
+                          {featuredConcert.tag ?? featuredConcert.salesStatus.replace('_', ' ')}
+                        </Text>
+                        {featuredConcert.city ? (
+                          <>
+                            <View className="mx-2 h-1 w-1 rounded-full bg-white/40" />
+                            <Text className="font-mono text-[10px] font-semibold uppercase tracking-[1.2px] text-white/80">
+                              {featuredConcert.city}
+                            </Text>
+                          </>
+                        ) : null}
+                      </View>
 
-                  {/* Bottom Poster Details */}
-                  <View className="mt-auto px-5 pb-5">
-                    <View className="flex-row items-center">
-                      <Text className="font-mono text-[10px] font-bold uppercase tracking-[1.8px] text-[#FBBF24]">
-                        {featuredConcert.tag ?? featuredConcert.salesStatus.replace('_', ' ')}
+                      <Text
+                        className="mt-1.5 text-[25px] font-black leading-[28px] tracking-[-0.6px] text-white"
+                        numberOfLines={2}>
+                        {featuredConcert.title}
                       </Text>
-                      {featuredConcert.city ? (
-                        <>
-                          <View className="mx-2 h-1 w-1 rounded-full bg-white/40" />
-                          <Text className="font-mono text-[10px] font-semibold uppercase tracking-[1.2px] text-white/80">
-                            {featuredConcert.city}
+
+                      <View className="mt-2 flex-row items-center">
+                        {featuredConcert.artists.length > 0 ? (
+                          <View className="mr-2.5 flex-row items-center">
+                            {featuredConcert.artists.slice(0, 3).map((artist, idx) => {
+                              const uri = getArtistPhoto(artist.photo);
+                              return (
+                                <View
+                                  key={artist.id}
+                                  style={{ marginLeft: idx === 0 ? 0 : -8 }}
+                                  className="h-6 w-6 items-center justify-center overflow-hidden rounded-full border border-[#080706] bg-[#262626]">
+                                  {uri ? (
+                                    <Image
+                                      contentFit="cover"
+                                      source={{ uri }}
+                                      style={{ width: '100%', height: '100%' }}
+                                    />
+                                  ) : (
+                                    <Music2 color="#FBBF24" size={10} />
+                                  )}
+                                </View>
+                              );
+                            })}
+                          </View>
+                        ) : (
+                          <MapPin color="#A1A1AA" size={12} style={{ marginRight: 5 }} />
+                        )}
+                        <Text className="flex-1 text-[12px] text-[#D4D4D8]" numberOfLines={1}>
+                          {featuredConcert.venue}
+                        </Text>
+                      </View>
+
+                      <View className="mt-4 flex-row items-center justify-between border-t border-white/15 pt-3.5">
+                        <View>
+                          <Text className="text-[10px] text-white/60">Tickets from</Text>
+                          <Text className="text-[16px] font-black text-white">
+                            {formatPrice(featuredConcert.price)}
                           </Text>
-                        </>
-                      ) : null}
-                    </View>
-
-                    <Text
-                      className="mt-1.5 text-[25px] font-black leading-[28px] tracking-[-0.6px] text-white"
-                      numberOfLines={2}>
-                      {featuredConcert.title}
-                    </Text>
-
-                    <View className="mt-2 flex-row items-center">
-                      {featuredConcert.artists.length > 0 ? (
-                        <View className="mr-2.5 flex-row items-center">
-                          {featuredConcert.artists.slice(0, 3).map((artist, idx) => {
-                            const uri = getArtistPhoto(artist.photo);
-                            return (
-                              <View
-                                key={artist.id}
-                                style={{ marginLeft: idx === 0 ? 0 : -8 }}
-                                className="h-6 w-6 items-center justify-center overflow-hidden rounded-full border border-[#080706] bg-[#262626]">
-                                {uri ? (
-                                  <Image
-                                    contentFit="cover"
-                                    source={{ uri }}
-                                    style={{ width: '100%', height: '100%' }}
-                                  />
-                                ) : (
-                                  <Music2 color="#FBBF24" size={10} />
-                                )}
-                              </View>
-                            );
-                          })}
                         </View>
-                      ) : (
-                        <MapPin color="#A1A1AA" size={12} style={{ marginRight: 5 }} />
-                      )}
-                      <Text className="flex-1 text-[12px] text-[#D4D4D8]" numberOfLines={1}>
-                        {featuredConcert.venue}
-                      </Text>
+                        <View className="flex-row items-center rounded-full bg-[#FBBF24] px-4 py-2.5">
+                          <Text className="text-[11px] font-black tracking-[0.5px] text-[#080706]">
+                            Get Tickets
+                          </Text>
+                          <ArrowRight color="#080706" size={13} style={{ marginLeft: 5 }} />
+                        </View>
+                      </View>
                     </View>
+                  </Pressable>
 
-                    <View className="mt-4 flex-row items-center justify-between border-t border-white/15 pt-3.5">
-                      <View>
-                        <Text className="text-[10px] text-white/60">Tickets from</Text>
-                        <Text className="text-[16px] font-black text-white">
-                          {formatPrice(featuredConcert.price)}
-                        </Text>
-                      </View>
-                      <View className="flex-row items-center rounded-full bg-[#FBBF24] px-4 py-2.5">
-                        <Text className="text-[11px] font-black tracking-[0.5px] text-[#080706]">
-                          Get Tickets
-                        </Text>
-                        <ArrowRight color="#080706" size={13} style={{ marginLeft: 5 }} />
-                      </View>
-                    </View>
-                  </View>
-                </Pressable>
+                  <Pressable
+                    accessibilityLabel={
+                      favorites.includes(featuredConcert.id)
+                        ? 'Remove featured concert from favorites'
+                        : 'Save featured concert'
+                    }
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    onPress={() => toggleFavorite(featuredConcert.id)}
+                    className="absolute right-4 top-4 z-10 h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/55 active:opacity-80">
+                    <Heart
+                      color={favorites.includes(featuredConcert.id) ? '#FBBF24' : '#FFFFFF'}
+                      fill={favorites.includes(featuredConcert.id) ? '#FBBF24' : 'transparent'}
+                      size={17}
+                    />
+                  </Pressable>
+                </View>
               </View>
             </Animated.View>
           ) : (
@@ -643,60 +643,63 @@ export default function ExploreScreen() {
                   {remainingConcerts.map((concert) => {
                     const isFavorite = favorites.includes(concert.id);
                     return (
-                      <Pressable
+                      <View
                         key={concert.id}
-                        accessibilityLabel={`View ${concert.title}`}
-                        accessibilityRole="button"
-                        onPress={() => openConcert(concert)}
-                        className="flex-row items-center rounded-2xl bg-[#131210] p-3 active:opacity-85">
-                        <Image
-                          accessibilityLabel={`${concert.title} poster`}
-                          contentFit="cover"
-                          source={{ uri: concert.image }}
-                          style={styles.listImage}
-                          transition={220}
-                        />
-                        <View className="ml-3.5 flex-1 pr-1">
-                          <View className="flex-row items-center">
-                            <Text className="font-mono text-[10px] font-bold tracking-[1px] text-[#FBBF24]">
-                              {concert.date}
-                            </Text>
-                            {concert.genres[0] ? (
-                              <>
-                                <View className="mx-1.5 h-1 w-1 rounded-full bg-[#52525B]" />
-                                <Text
-                                  className="text-[10px] font-semibold text-[#8E8E93]"
-                                  numberOfLines={1}>
-                                  {concert.genres[0]}
-                                </Text>
-                              </>
-                            ) : null}
-                          </View>
-
-                          <Text
-                            className="mt-1 text-[16px] font-extrabold leading-[20px] text-white"
-                            numberOfLines={1}>
-                            {concert.title}
-                          </Text>
-
-                          <View className="mt-1 flex-row items-center">
-                            <MapPin color="#71717A" size={11} />
-                            <Text className="ml-1 flex-1 text-[11px] text-[#8E8E93]" numberOfLines={1}>
-                              {concert.venue}
-                            </Text>
-                          </View>
-
-                          <View className="mt-2 flex-row items-center justify-between">
-                            <Text className="text-[13px] font-bold text-white">
-                              {formatPrice(concert.price)}
-                            </Text>
-                            {concert.tag ? (
-                              <Text className="font-mono text-[9px] font-bold tracking-[1px] text-[#4ADE80]">
-                                {concert.tag}
+                        className="flex-row items-center rounded-2xl bg-[#131210] p-3">
+                        <Pressable
+                          accessibilityLabel={`View ${concert.title}`}
+                          accessibilityRole="button"
+                          onPress={() => openConcert(concert)}
+                          className="flex-1 flex-row items-center pr-1 active:opacity-85">
+                          <Image
+                            accessibilityLabel={`${concert.title} poster`}
+                            contentFit="cover"
+                            source={{ uri: concert.image }}
+                            style={styles.listImage}
+                            transition={220}
+                          />
+                          <View className="ml-3.5 flex-1">
+                            <View className="flex-row items-center">
+                              <Text className="font-mono text-[10px] font-bold tracking-[1px] text-[#FBBF24]">
+                                {concert.date}
                               </Text>
-                            ) : null}
+                              {concert.genres[0] ? (
+                                <>
+                                  <View className="mx-1.5 h-1 w-1 rounded-full bg-[#52525B]" />
+                                  <Text
+                                    className="text-[10px] font-semibold text-[#8E8E93]"
+                                    numberOfLines={1}>
+                                    {concert.genres[0]}
+                                  </Text>
+                                </>
+                              ) : null}
+                            </View>
+
+                            <Text
+                              className="mt-1 text-[16px] font-extrabold leading-[20px] text-white"
+                              numberOfLines={1}>
+                              {concert.title}
+                            </Text>
+
+                            <View className="mt-1 flex-row items-center">
+                              <MapPin color="#71717A" size={11} />
+                              <Text className="ml-1 flex-1 text-[11px] text-[#8E8E93]" numberOfLines={1}>
+                                {concert.venue}
+                              </Text>
+                            </View>
+
+                            <View className="mt-2 flex-row items-center justify-between">
+                              <Text className="text-[13px] font-bold text-white">
+                                {formatPrice(concert.price)}
+                              </Text>
+                              {concert.tag ? (
+                                <Text className="font-mono text-[9px] font-bold tracking-[1px] text-[#4ADE80]">
+                                  {concert.tag}
+                                </Text>
+                              ) : null}
+                            </View>
                           </View>
-                        </View>
+                        </Pressable>
 
                         <Pressable
                           accessibilityLabel={
@@ -704,18 +707,15 @@ export default function ExploreScreen() {
                           }
                           accessibilityRole="button"
                           hitSlop={8}
-                          onPress={(event) => {
-                            event.stopPropagation();
-                            toggleFavorite(concert.id);
-                          }}
-                          className="self-start p-2">
+                          onPress={() => toggleFavorite(concert.id)}
+                          className="self-start p-2 active:opacity-75">
                           <Heart
                             color={isFavorite ? '#FBBF24' : '#71717A'}
                             fill={isFavorite ? '#FBBF24' : 'transparent'}
                             size={17}
                           />
                         </Pressable>
-                      </Pressable>
+                      </View>
                     );
                   })}
                 </View>

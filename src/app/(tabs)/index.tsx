@@ -373,121 +373,122 @@ export default function HomeTabScreen() {
                     const city = extractCity(ev.location);
 
                     return (
-                      <Pressable
+                      <View
                         key={ev.id}
-                        onPress={() => router.push(`/event/${ev.id}`)}
-                        className={`overflow-hidden rounded-[24px] bg-[#141311] active:opacity-95 ${
+                        className={`relative overflow-hidden rounded-[24px] bg-[#141311] ${
                           featuredList.length > 1 ? 'w-[308px]' : 'w-full'
                         }`}
                         style={{ height: 326 }}>
-                        <Image
-                          contentFit="cover"
-                          source={{ uri: getEventImage(ev.image) }}
-                          style={StyleSheet.absoluteFill}
-                          transition={260}
-                        />
-                        <LinearGradient
-                          colors={['rgba(8,7,6,0.12)', 'rgba(8,7,6,0.35)', 'rgba(8,7,6,0.96)']}
-                          locations={[0, 0.48, 1]}
-                          style={StyleSheet.absoluteFill}
-                        />
+                        <Pressable
+                          accessibilityLabel={`View ${ev.title}`}
+                          onPress={() => router.push(`/event/${ev.id}`)}
+                          className="flex-1 active:opacity-95">
+                          <Image
+                            contentFit="cover"
+                            source={{ uri: getEventImage(ev.image) }}
+                            style={StyleSheet.absoluteFill}
+                            transition={260}
+                          />
+                          <LinearGradient
+                            colors={['rgba(8,7,6,0.12)', 'rgba(8,7,6,0.35)', 'rgba(8,7,6,0.96)']}
+                            locations={[0, 0.48, 1]}
+                            style={StyleSheet.absoluteFill}
+                          />
 
-                        {/* Floating Top Controls: Glass Date Tile + Heart */}
-                        <View className="flex-row items-start justify-between p-4">
-                          <View className="items-center rounded-2xl border border-white/15 bg-black/60 px-3 py-1.5">
-                            <Text className="text-[16px] font-black leading-[19px] text-white">
-                              {dateInfo.day}
-                            </Text>
-                            <Text className="font-mono text-[9px] font-bold tracking-[1.2px] text-[#FBBF24]">
-                              {dateInfo.month}
-                            </Text>
+                          {/* Floating Top Glass Date Tile */}
+                          <View className="flex-row items-start justify-between p-4">
+                            <View className="items-center rounded-2xl border border-white/15 bg-black/60 px-3 py-1.5">
+                              <Text className="text-[16px] font-black leading-[19px] text-white">
+                                {dateInfo.day}
+                              </Text>
+                              <Text className="font-mono text-[9px] font-bold tracking-[1.2px] text-[#FBBF24]">
+                                {dateInfo.month}
+                              </Text>
+                            </View>
                           </View>
 
-                          <Pressable
-                            accessibilityLabel={saved ? 'Remove from favorites' : 'Save concert'}
-                            hitSlop={8}
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              handleToggleFavorite(ev.id);
-                            }}
-                            className="h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/55 active:opacity-80">
-                            <Heart
-                              color={saved ? '#FBBF24' : '#FFFFFF'}
-                              fill={saved ? '#FBBF24' : 'transparent'}
-                              size={17}
-                            />
-                          </Pressable>
-                        </View>
+                          {/* Bottom Poster Editorial Content */}
+                          <View className="mt-auto px-5 pb-5">
+                            <View className="flex-row items-center">
+                              <Text className="font-mono text-[10px] font-bold uppercase tracking-[1.8px] text-[#FBBF24]">
+                                {ev.sales_status === 'open' ? 'ON SALE' : ev.sales_status.replace('_', ' ')}
+                              </Text>
+                              {city ? (
+                                <>
+                                  <View className="mx-2 h-1 w-1 rounded-full bg-white/40" />
+                                  <Text className="font-mono text-[10px] font-semibold uppercase tracking-[1.2px] text-white/80">
+                                    {city}
+                                  </Text>
+                                </>
+                              ) : null}
+                            </View>
 
-                        {/* Bottom Poster Editorial Content */}
-                        <View className="mt-auto px-5 pb-5">
-                          <View className="flex-row items-center">
-                            <Text className="font-mono text-[10px] font-bold uppercase tracking-[1.8px] text-[#FBBF24]">
-                              {ev.sales_status === 'open' ? 'ON SALE' : ev.sales_status.replace('_', ' ')}
+                            <Text
+                              className="mt-1.5 text-[24px] font-black leading-[27px] tracking-[-0.6px] text-white"
+                              numberOfLines={2}>
+                              {ev.title}
                             </Text>
-                            {city ? (
-                              <>
-                                <View className="mx-2 h-1 w-1 rounded-full bg-white/40" />
-                                <Text className="font-mono text-[10px] font-semibold uppercase tracking-[1.2px] text-white/80">
-                                  {city}
+
+                            <View className="mt-2 flex-row items-center">
+                              {evArtists.length > 0 ? (
+                                <View className="mr-2.5 flex-row items-center">
+                                  {evArtists.map((artist, idx) => {
+                                    const uri = getArtistPhoto(artist.photo);
+                                    return (
+                                      <View
+                                        key={artist.id}
+                                        style={{ marginLeft: idx === 0 ? 0 : -8 }}
+                                        className="h-6 w-6 items-center justify-center overflow-hidden rounded-full border border-[#080706] bg-[#262626]">
+                                        {uri ? (
+                                          <Image
+                                            contentFit="cover"
+                                            source={{ uri }}
+                                            style={{ width: '100%', height: '100%' }}
+                                          />
+                                        ) : (
+                                          <Music2 color="#FBBF24" size={10} />
+                                        )}
+                                      </View>
+                                    );
+                                  })}
+                                </View>
+                              ) : (
+                                <MapPin color="#A1A1AA" size={12} style={{ marginRight: 5 }} />
+                              )}
+                              <Text className="flex-1 text-[12px] text-[#D4D4D8]" numberOfLines={1}>
+                                {ev.location}
+                              </Text>
+                            </View>
+
+                            <View className="mt-4 flex-row items-center justify-between border-t border-white/15 pt-3.5">
+                              <View>
+                                <Text className="text-[10px] text-white/60">Starting from</Text>
+                                <Text className="text-[16px] font-black text-white">
+                                  {minPrice > 0 ? formatIdr(minPrice) : 'TBA'}
                                 </Text>
-                              </>
-                            ) : null}
-                          </View>
-
-                          <Text
-                            className="mt-1.5 text-[24px] font-black leading-[27px] tracking-[-0.6px] text-white"
-                            numberOfLines={2}>
-                            {ev.title}
-                          </Text>
-
-                          <View className="mt-2 flex-row items-center">
-                            {evArtists.length > 0 ? (
-                              <View className="mr-2.5 flex-row items-center">
-                                {evArtists.map((artist, idx) => {
-                                  const uri = getArtistPhoto(artist.photo);
-                                  return (
-                                    <View
-                                      key={artist.id}
-                                      style={{ marginLeft: idx === 0 ? 0 : -8 }}
-                                      className="h-6 w-6 items-center justify-center overflow-hidden rounded-full border border-[#080706] bg-[#262626]">
-                                      {uri ? (
-                                        <Image
-                                          contentFit="cover"
-                                          source={{ uri }}
-                                          style={{ width: '100%', height: '100%' }}
-                                        />
-                                      ) : (
-                                        <Music2 color="#FBBF24" size={10} />
-                                      )}
-                                    </View>
-                                  );
-                                })}
                               </View>
-                            ) : (
-                              <MapPin color="#A1A1AA" size={12} style={{ marginRight: 5 }} />
-                            )}
-                            <Text className="flex-1 text-[12px] text-[#D4D4D8]" numberOfLines={1}>
-                              {ev.location}
-                            </Text>
+                              <View className="flex-row items-center rounded-full bg-[#FBBF24] px-4 py-2.5">
+                                <Text className="text-[11px] font-black tracking-[0.6px] text-[#080706]">
+                                  Book Now
+                                </Text>
+                                <ArrowRight color="#080706" size={13} style={{ marginLeft: 5 }} />
+                              </View>
+                            </View>
                           </View>
+                        </Pressable>
 
-                          <View className="mt-4 flex-row items-center justify-between border-t border-white/15 pt-3.5">
-                            <View>
-                              <Text className="text-[10px] text-white/60">Starting from</Text>
-                              <Text className="text-[16px] font-black text-white">
-                                {minPrice > 0 ? formatIdr(minPrice) : 'TBA'}
-                              </Text>
-                            </View>
-                            <View className="flex-row items-center rounded-full bg-[#FBBF24] px-4 py-2.5">
-                              <Text className="text-[11px] font-black tracking-[0.6px] text-[#080706]">
-                                Book Now
-                              </Text>
-                              <ArrowRight color="#080706" size={13} style={{ marginLeft: 5 }} />
-                            </View>
-                          </View>
-                        </View>
-                      </Pressable>
+                        <Pressable
+                          accessibilityLabel={saved ? 'Remove from favorites' : 'Save concert'}
+                          hitSlop={8}
+                          onPress={() => handleToggleFavorite(ev.id)}
+                          className="absolute right-4 top-4 z-10 h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/55 active:opacity-80">
+                          <Heart
+                            color={saved ? '#FBBF24' : '#FFFFFF'}
+                            fill={saved ? '#FBBF24' : 'transparent'}
+                            size={17}
+                          />
+                        </Pressable>
+                      </View>
                     );
                   })}
                 </ScrollView>
@@ -592,46 +593,48 @@ export default function HomeTabScreen() {
                     const price = getMinPrice(ev);
                     const saved = favoriteIds.includes(ev.id);
                     return (
-                      <Pressable
+                      <View
                         key={ev.id}
-                        onPress={() => router.push(`/event/${ev.id}`)}
-                        className="flex-row items-center rounded-2xl bg-[#131210] p-3 active:opacity-85">
-                        <Image
-                          contentFit="cover"
-                          source={{ uri: getEventImage(ev.image) }}
-                          style={{ width: 76, height: 76, borderRadius: 14, backgroundColor: '#1F1E1C' }}
-                          transition={200}
-                        />
-                        <View className="ml-3.5 flex-1 pr-2">
-                          <Text className="font-mono text-[10px] font-bold tracking-[1.1px] text-[#FBBF24]">
-                            {formatEventDate(ev.event_date).label}
-                          </Text>
-                          <Text
-                            className="mt-0.5 text-[15px] font-extrabold text-white"
-                            numberOfLines={1}>
-                            {ev.title}
-                          </Text>
-                          <Text className="mt-0.5 text-[11px] text-[#8E8E93]" numberOfLines={1}>
-                            {ev.location}
-                          </Text>
-                          <Text className="mt-1.5 text-[12px] font-bold text-white">
-                            {price > 0 ? formatIdr(price) : 'TBA'}
-                          </Text>
-                        </View>
+                        className="flex-row items-center rounded-2xl bg-[#131210] p-3">
                         <Pressable
+                          accessibilityLabel={`View ${ev.title}`}
+                          onPress={() => router.push(`/event/${ev.id}`)}
+                          className="flex-1 flex-row items-center pr-2 active:opacity-85">
+                          <Image
+                            contentFit="cover"
+                            source={{ uri: getEventImage(ev.image) }}
+                            style={{ width: 76, height: 76, borderRadius: 14, backgroundColor: '#1F1E1C' }}
+                            transition={200}
+                          />
+                          <View className="ml-3.5 flex-1">
+                            <Text className="font-mono text-[10px] font-bold tracking-[1.1px] text-[#FBBF24]">
+                              {formatEventDate(ev.event_date).label}
+                            </Text>
+                            <Text
+                              className="mt-0.5 text-[15px] font-extrabold text-white"
+                              numberOfLines={1}>
+                              {ev.title}
+                            </Text>
+                            <Text className="mt-0.5 text-[11px] text-[#8E8E93]" numberOfLines={1}>
+                              {ev.location}
+                            </Text>
+                            <Text className="mt-1.5 text-[12px] font-bold text-white">
+                              {price > 0 ? formatIdr(price) : 'TBA'}
+                            </Text>
+                          </View>
+                        </Pressable>
+                        <Pressable
+                          accessibilityLabel={saved ? `Remove ${ev.title} from favorites` : `Save ${ev.title}`}
                           hitSlop={8}
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            handleToggleFavorite(ev.id);
-                          }}
-                          className="p-2">
+                          onPress={() => handleToggleFavorite(ev.id)}
+                          className="p-2 active:opacity-75">
                           <Heart
                             color={saved ? '#FBBF24' : '#71717A'}
                             fill={saved ? '#FBBF24' : 'transparent'}
                             size={17}
                           />
                         </Pressable>
-                      </Pressable>
+                      </View>
                     );
                   })}
                 </View>
