@@ -354,7 +354,7 @@ export default function HomeTabScreen() {
               </View>
 
               {loading ? (
-                <View className="h-[310px] items-center justify-center rounded-[24px] bg-[#141311]">
+                <View className="h-[440px] items-center justify-center rounded-[26px] bg-[#141311]">
                   <ActivityIndicator color="#FBBF24" />
                 </View>
               ) : featuredList.length > 0 ? (
@@ -375,10 +375,10 @@ export default function HomeTabScreen() {
                     return (
                       <View
                         key={ev.id}
-                        className={`relative overflow-hidden rounded-[24px] bg-[#141311] ${
-                          featuredList.length > 1 ? 'w-[308px]' : 'w-full'
+                        className={`relative overflow-hidden rounded-[26px] bg-[#141311] ${
+                          featuredList.length > 1 ? 'w-[336px]' : 'w-full'
                         }`}
-                        style={{ height: 326 }}>
+                        style={{ height: 440 }}>
                         <Pressable
                           accessibilityLabel={`View ${ev.title}`}
                           onPress={() => router.push(`/event/${ev.id}`)}
@@ -390,8 +390,8 @@ export default function HomeTabScreen() {
                             transition={260}
                           />
                           <LinearGradient
-                            colors={['rgba(8,7,6,0.12)', 'rgba(8,7,6,0.35)', 'rgba(8,7,6,0.96)']}
-                            locations={[0, 0.48, 1]}
+                            colors={['rgba(8,7,6,0.02)', 'rgba(8,7,6,0.22)', 'rgba(8,7,6,0.96)']}
+                            locations={[0, 0.56, 1]}
                             style={StyleSheet.absoluteFill}
                           />
 
@@ -532,7 +532,7 @@ export default function HomeTabScreen() {
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 16, paddingRight: 6 }}>
+                  contentContainerStyle={{ gap: 14, paddingRight: 6 }}>
                   {artists.map((artist) => {
                     const photoUri = getArtistPhoto(artist.photo);
                     const shortGenre = artist.genre?.split(/[\/·,]/)[0]?.trim() || 'Live Act';
@@ -540,28 +540,26 @@ export default function HomeTabScreen() {
                       <Pressable
                         key={artist.id}
                         onPress={() => handleArtistPress(artist)}
-                        className="w-[82px] items-center active:opacity-80">
-                        <View className="h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-full border-2 border-[#FBBF24]/50 bg-[#181612] p-0.5">
-                          <View className="h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#1F1D1A]">
-                            {photoUri ? (
-                              <Image
-                                contentFit="cover"
-                                source={{ uri: photoUri }}
-                                style={{ width: '100%', height: '100%' }}
-                                transition={220}
-                              />
-                            ) : (
-                              <Music2 color="#FBBF24" size={22} />
-                            )}
-                          </View>
+                        className="w-[144px] active:opacity-85">
+                        <View className="h-[176px] w-[144px] items-center justify-center overflow-hidden rounded-2xl border border-[#FBBF24]/35 bg-[#181612]">
+                          {photoUri ? (
+                            <Image
+                              contentFit="cover"
+                              source={{ uri: photoUri }}
+                              style={{ width: '100%', height: '100%' }}
+                              transition={220}
+                            />
+                          ) : (
+                            <Music2 color="#FBBF24" size={32} />
+                          )}
                         </View>
                         <Text
-                          className="mt-2 text-center text-[12px] font-bold text-white"
+                          className="mt-2.5 text-[13px] font-extrabold text-white"
                           numberOfLines={1}>
                           {artist.name}
                         </Text>
                         <Text
-                          className="mt-0.5 text-center text-[10px] text-[#8E8E93]"
+                          className="mt-0.5 text-[11px] text-[#8E8E93]"
                           numberOfLines={1}>
                           {shortGenre}
                         </Text>
@@ -588,50 +586,61 @@ export default function HomeTabScreen() {
                   </View>
                 </View>
 
-                <View className="gap-3">
+                <View className="gap-4">
                   {upcomingList.map((ev) => {
                     const price = getMinPrice(ev);
                     const saved = favoriteIds.includes(ev.id);
                     return (
                       <View
                         key={ev.id}
-                        className="flex-row items-center rounded-2xl bg-[#131210] p-3">
+                        className="relative overflow-hidden rounded-[22px] bg-[#131210]">
                         <Pressable
                           accessibilityLabel={`View ${ev.title}`}
                           onPress={() => router.push(`/event/${ev.id}`)}
-                          className="flex-1 flex-row items-center pr-2 active:opacity-85">
-                          <Image
-                            contentFit="cover"
-                            source={{ uri: getEventImage(ev.image) }}
-                            style={{ width: 76, height: 76, borderRadius: 14, backgroundColor: '#1F1E1C' }}
-                            transition={200}
-                          />
-                          <View className="ml-3.5 flex-1">
-                            <Text className="font-mono text-[10px] font-bold tracking-[1.1px] text-[#FBBF24]">
-                              {formatEventDate(ev.event_date).label}
-                            </Text>
+                          className="active:opacity-90">
+                          <View className="h-[192px] w-full bg-[#1F1E1C]">
+                            <Image
+                              contentFit="cover"
+                              source={{ uri: getEventImage(ev.image) }}
+                              style={StyleSheet.absoluteFill}
+                              transition={200}
+                            />
+                            <LinearGradient
+                              colors={['rgba(8,7,6,0.0)', 'rgba(19,18,16,0.9)']}
+                              locations={[0.45, 1]}
+                              style={StyleSheet.absoluteFill}
+                            />
+                            <View className="absolute bottom-3 left-4">
+                              <Text className="font-mono text-[10px] font-bold tracking-[1.4px] text-[#FBBF24]">
+                                {formatEventDate(ev.event_date).label}
+                              </Text>
+                            </View>
+                          </View>
+                          <View className="p-4">
                             <Text
-                              className="mt-0.5 text-[15px] font-extrabold text-white"
+                              className="text-[17px] font-black text-white"
                               numberOfLines={1}>
                               {ev.title}
                             </Text>
-                            <Text className="mt-0.5 text-[11px] text-[#8E8E93]" numberOfLines={1}>
-                              {ev.location}
-                            </Text>
-                            <Text className="mt-1.5 text-[12px] font-bold text-white">
-                              {price > 0 ? formatIdr(price) : 'TBA'}
-                            </Text>
+                            <View className="mt-1.5 flex-row items-center justify-between">
+                              <Text className="flex-1 pr-3 text-[12px] text-[#8E8E93]" numberOfLines={1}>
+                                {ev.location}
+                              </Text>
+                              <Text className="text-[14px] font-black text-white">
+                                {price > 0 ? formatIdr(price) : 'TBA'}
+                              </Text>
+                            </View>
                           </View>
                         </Pressable>
                         <Pressable
                           accessibilityLabel={saved ? `Remove ${ev.title} from favorites` : `Save ${ev.title}`}
                           hitSlop={8}
                           onPress={() => handleToggleFavorite(ev.id)}
-                          className="p-2 active:opacity-75">
+                          className="absolute right-3.5 top-3.5 z-10 h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/55 active:opacity-80">
                           <Heart
-                            color={saved ? '#FBBF24' : '#71717A'}
+                            color={saved ? '#FBBF24' : '#FFFFFF'}
                             fill={saved ? '#FBBF24' : 'transparent'}
-                            size={17}
+                            size={16}
                           />
                         </Pressable>
                       </View>
@@ -667,14 +676,14 @@ export default function HomeTabScreen() {
                   {articles.map((article) => (
                     <Pressable
                       key={article.id}
-                      className="w-[260px] overflow-hidden rounded-[20px] bg-[#131210] active:opacity-90"
+                      className="w-[292px] overflow-hidden rounded-[22px] bg-[#131210] active:opacity-90"
                       onPress={() =>
                         router.push({
                           pathname: '/articles/[slug]',
                           params: { slug: article.slug },
                         })
                       }>
-                      <View className="h-[140px] w-full bg-[#1C1C1C]">
+                      <View className="h-[184px] w-full bg-[#1C1C1C]">
                         <Image
                           contentFit="cover"
                           source={{ uri: getArticleCover(article.cover_image) }}
